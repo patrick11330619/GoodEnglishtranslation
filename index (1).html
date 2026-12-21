@@ -1,0 +1,3161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F7F3EA" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="翻譯練功坊" />
+  <title>學測翻譯練功坊 — 智慧批改與無預測練字</title>
+  <style>
+    /* =====================================================================
+       1. Design Tokens: 溫暖米白紙感 (Default) & 護眼深色 (Dark Slate)
+       ===================================================================== */
+    :root {
+      --bg: #F7F3EA;
+      --bg-line: rgba(120, 102, 76, 0.055);
+      --surface: #FFFDF8;
+      --surface-2: #F0EAE0;
+      --surface-3: #E6DDD0;
+      --border: #E5DCCB;
+      --border-strong: #CCC0AA;
+      --text: #2A241E;
+      --text-muted: #6B6054;
+      --text-faint: #968B7D;
+
+      /* Accents */
+      --primary: #2C5E4F;
+      --primary-hover: #224A3E;
+      --primary-soft: rgba(44, 94, 79, 0.11);
+      --primary-contrast: #FFFDF8;
+
+      --danger: #B84A39;
+      --danger-soft: #FDEEEC;
+      --danger-border: rgba(184, 74, 57, 0.32);
+
+      --success: #2C5E4F;
+      --success-soft: #ECF7F0;
+      --success-border: rgba(44, 94, 79, 0.30);
+
+      --amber: #C68419;
+      --amber-soft: rgba(198, 132, 25, 0.13);
+      --amber-border: rgba(198, 132, 25, 0.36);
+
+      --grammar: #2F5D8A;
+      --grammar-soft: rgba(47, 93, 138, 0.11);
+      --grammar-border: rgba(47, 93, 138, 0.30);
+
+      --phrase: #6D4FA3;
+      --phrase-soft: rgba(109, 79, 163, 0.11);
+      --phrase-border: rgba(109, 79, 163, 0.30);
+
+      --gold: #A8831E;
+      --gold-soft: rgba(168, 131, 30, 0.14);
+      --gold-border: rgba(168, 131, 30, 0.42);
+
+      --teal: #1F7070;
+      --teal-soft: rgba(31, 112, 112, 0.11);
+
+      --orange: #BD5F24;
+      --orange-soft: rgba(189, 95, 36, 0.11);
+
+      --kb-bg: #E7DFCF;
+      --key-bg: #FFFDF8;
+      --key-fn: #D9CFBD;
+      --key-pressed: #C9BDAA;
+      --shadow-sm: 0 1px 2px rgba(42, 36, 30, 0.05), 0 1px 3px rgba(42, 36, 30, 0.03);
+      --shadow-md: 0 8px 24px rgba(42, 36, 30, 0.11), 0 2px 6px rgba(42, 36, 30, 0.06);
+      --shadow-key: 0 1.5px 0 rgba(42, 36, 30, 0.24), 0 2px 3px rgba(42, 36, 30, 0.06);
+
+      /* Phone Keyboard Sizing (Default: 加大 62px / 23px) */
+      --key-h: 62px;
+      --key-font: 23px;
+      --key-punct-h: 40px;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+      --font-serif: "Songti TC", "Noto Serif TC", "PMingLiU", Georgia, "Times New Roman", serif;
+      --font-en: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --kb-pad-bottom: 0px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #17191C;
+      --bg-line: rgba(232, 227, 217, 0.025);
+      --surface: #20242A;
+      --surface-2: #282D35;
+      --surface-3: #323842;
+      --border: #323842;
+      --border-strong: #464E5B;
+      --text: #E8E3D9;
+      --text-muted: #A9A296;
+      --text-faint: #777168;
+
+      --primary: #5BA38C;
+      --primary-hover: #6EB39D;
+      --primary-soft: rgba(91, 163, 140, 0.16);
+      --primary-contrast: #141917;
+
+      --danger: #E67E6E;
+      --danger-soft: rgba(184, 74, 57, 0.20);
+      --danger-border: rgba(230, 126, 110, 0.38);
+
+      --success: #6EC09E;
+      --success-soft: rgba(44, 94, 79, 0.25);
+      --success-border: rgba(110, 192, 158, 0.36);
+
+      --amber: #E5B24C;
+      --amber-soft: rgba(229, 178, 76, 0.16);
+      --amber-border: rgba(229, 178, 76, 0.38);
+
+      --grammar: #7BA9D8;
+      --grammar-soft: rgba(123, 169, 216, 0.16);
+      --grammar-border: rgba(123, 169, 216, 0.36);
+
+      --phrase: #B599E8;
+      --phrase-soft: rgba(181, 153, 232, 0.16);
+      --phrase-border: rgba(181, 153, 232, 0.36);
+
+      --gold: #E4C15A;
+      --gold-soft: rgba(228, 193, 90, 0.16);
+      --gold-border: rgba(228, 193, 90, 0.42);
+
+      --teal: #6CC2C2;
+      --teal-soft: rgba(108, 194, 194, 0.15);
+
+      --orange: #E79B67;
+      --orange-soft: rgba(231, 155, 103, 0.16);
+
+      --kb-bg: #121417;
+      --key-bg: #2A3038;
+      --key-fn: #39414C;
+      --key-pressed: #4E5866;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
+      --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.46);
+      --shadow-key: 0 1.5px 0 rgba(0, 0, 0, 0.65);
+    }
+
+    /* Keyboard Size Presets — Phone */
+    [data-kb-size="standard"] { --key-h: 54px; --key-font: 20px; --key-punct-h: 38px; }
+    [data-kb-size="large"]    { --key-h: 62px; --key-font: 23px; --key-punct-h: 40px; }
+    [data-kb-size="xlarge"]   { --key-h: 70px; --key-font: 25px; --key-punct-h: 42px; }
+
+    /* Keyboard Size Presets — Tablet & Wide Screens (>=768px) */
+    @media (min-width: 768px) {
+      [data-kb-size="standard"] { --key-h: 62px; --key-font: 22px; }
+      [data-kb-size="large"]    { --key-h: 68px; --key-font: 24px; }
+      [data-kb-size="xlarge"]   { --key-h: 76px; --key-font: 26px; }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      overflow: hidden;
+      overscroll-behavior-y: contain;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      background-color: var(--bg);
+      background-image: linear-gradient(to bottom, transparent 31px, var(--bg-line) 32px);
+      background-size: 100% 32px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* =====================================================================
+       2. Slim Sticky Header
+       ===================================================================== */
+    .app-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: calc(50px + var(--safe-top));
+      padding: calc(4px + var(--safe-top)) 10px 4px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      z-index: 30;
+    }
+    .header-left, .header-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .brand-wrap { display: flex; flex-direction: column; min-width: 0; }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 1.02rem;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .save-status-mini {
+      font-size: 0.68rem;
+      color: var(--text-faint);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .icon-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 40px;
+      min-height: 38px;
+      padding: 0 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .icon-btn:active { background: var(--surface-2); transform: scale(0.96); }
+    .icon-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    .hdr-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 34px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--amber-border);
+      background: var(--amber-soft);
+      color: var(--amber);
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .count-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .backup-dot {
+      position: absolute;
+      top: 5px; right: 5px;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      border: 1.5px solid var(--surface);
+    }
+
+    /* Main Scroll Container (dynamically padded for virtual keyboard) */
+    .main-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      padding: 12px 12px calc(18px + var(--kb-pad-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .view-container {
+      width: 100%;
+      max-width: 820px;
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .view-container.active { display: flex; animation: fadeIn 0.16s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Cards & Buttons */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 15px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 9px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-family: var(--font-serif);
+      font-size: 1.04rem;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .muted { color: var(--text-muted); font-size: 0.86rem; }
+    .faint { color: var(--text-faint); font-size: 0.76rem; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 42px;
+      padding: 7px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      text-decoration: none;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-contrast); }
+    .btn-danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    .btn-amber { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+    .btn-grammar { background: var(--grammar-soft); border-color: var(--grammar-border); color: var(--grammar); }
+    .btn-soft { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
+    .btn-sm { min-height: 36px; padding: 5px 10px; font-size: 0.81rem; border-radius: 9px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+
+    .speaker-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px; height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      flex-shrink: 0;
+    }
+    .speaker-btn:active { background: var(--primary-soft); color: var(--primary); }
+
+    /* Layered Tag Badges (Upgrade #1) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      line-height: 1.45;
+    }
+    .badge-l1 { background: var(--success-soft); border-color: var(--success-border); color: var(--success); }
+    .badge-l2 { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+    .badge-l3 { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    .badge-exam { background: var(--gold-soft); border-color: var(--gold-border); color: var(--gold); }
+    .badge-grammar { background: var(--grammar-soft); border-color: var(--grammar-border); color: var(--grammar); }
+    .badge-topic { background: var(--surface-2); border-color: var(--border); color: var(--text-muted); font-weight: 500; }
+    .badge-pair { background: var(--phrase-soft); border-color: var(--phrase-border); color: var(--phrase); }
+
+    /* POS Mini Badges */
+    .pos-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+    .pos-v { background: var(--grammar-soft); color: var(--grammar); }
+    .pos-n { background: var(--success-soft); color: var(--success); }
+    .pos-adj { background: var(--orange-soft); color: var(--orange); }
+    .pos-adv { background: var(--teal-soft); color: var(--teal); }
+    .pos-phr { background: var(--phrase-soft); color: var(--phrase); }
+    .pos-other { background: var(--surface-3); color: var(--text-muted); }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: var(--primary-contrast); }
+    .scroll-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+    .scroll-row::-webkit-scrollbar { display: none; }
+
+    /* 7-day Heatmap & Round Strip */
+    .heatmap-row { display: flex; align-items: center; gap: 4px; }
+    .hm-cell {
+      width: 14px; height: 14px;
+      border-radius: 3px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+    }
+    .hm-cell.lv1 { background: rgba(44, 94, 79, 0.30); border-color: transparent; }
+    .hm-cell.lv2 { background: rgba(44, 94, 79, 0.62); border-color: transparent; }
+    .hm-cell.lv3 { background: var(--primary); border-color: transparent; }
+    [data-theme="dark"] .hm-cell.lv1 { background: rgba(91, 163, 140, 0.30); }
+    [data-theme="dark"] .hm-cell.lv2 { background: rgba(91, 163, 140, 0.65); }
+
+    .progress-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 999px; background: var(--primary); transition: width 0.25s ease; }
+
+    /* Mode Switch */
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .mode-btn {
+      min-height: 32px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    .mode-btn.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    /* Exam Banner */
+    .exam-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 13px;
+      border-radius: var(--radius-md);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      font-size: 0.85rem;
+      flex-wrap: wrap;
+    }
+    .exam-timer { font-family: var(--font-mono); font-weight: 700; font-size: 1.05rem; color: var(--amber); }
+    .exam-timer.urgent { color: var(--danger); }
+
+    /* Prompt & Custom Editor */
+    .prompt-zh {
+      font-family: var(--font-serif);
+      font-size: 1.16rem;
+      line-height: 1.65;
+      font-weight: 600;
+      margin: 4px 0 8px;
+    }
+    .slot-wrap {
+      padding: 10px 11px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      margin-bottom: 9px;
+    }
+    .slot-wrap.active-slot { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+    .custom-editor {
+      position: relative;
+      min-height: 82px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-family: var(--font-en);
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--text);
+      cursor: text;
+      user-select: none;
+      -webkit-user-select: none;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .custom-editor .placeholder { color: var(--text-faint); font-family: var(--font-sans); font-size: 0.9rem; }
+    .caret {
+      display: inline-block; width: 2px; height: 1.2em;
+      background: var(--primary); vertical-align: text-bottom;
+      margin: 0 -1px; animation: blink 1.05s steps(1) infinite;
+    }
+    .caret.idle { opacity: 0.25; animation: none; }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+    .native-input {
+      width: 100%; min-height: 86px; padding: 10px 12px;
+      border-radius: 10px; border: 1.5px solid var(--border-strong);
+      background: var(--surface); color: var(--text);
+      font-family: var(--font-en); font-size: 17px; line-height: 1.6; resize: vertical;
+    }
+
+    .practice-actions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    @media (max-width: 440px) { .practice-actions { grid-template-columns: repeat(2, 1fr); } }
+
+    /* Grouped Vocab Hints */
+    .hint-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border-left: 3px solid var(--amber);
+      font-size: 0.86rem;
+    }
+    .hint-box.answer-box { border-left-color: var(--success); background: var(--success-soft); }
+    .hint-group-title {
+      font-size: 0.76rem; font-weight: 700; color: var(--text-muted);
+      margin: 6px 0 4px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .hint-item {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 4px 0; border-bottom: 1px dashed var(--border);
+    }
+    .hint-item:last-child { border-bottom: none; }
+    .hint-en { font-family: var(--font-mono); font-weight: 700; color: var(--grammar); }
+    .ocr-note {
+      margin-top: 6px; padding: 6px 9px; border-radius: 8px;
+      background: var(--amber-soft); border: 1px solid var(--amber-border);
+      font-size: 0.8rem; color: var(--amber); font-weight: 600;
+    }
+
+    /* Diff Result */
+    .grade-card {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .score-num { font-family: var(--font-serif); font-size: 1.7rem; font-weight: 800; line-height: 1; }
+    .score-high { color: var(--success); }
+    .score-mid { color: var(--amber); }
+    .score-low { color: var(--danger); }
+    .diff-line {
+      font-family: var(--font-en); font-size: 1.02rem; line-height: 1.9;
+      padding: 10px 12px; border-radius: var(--radius-md);
+      background: var(--surface-2); border: 1px solid var(--border); word-break: break-word;
+    }
+    .tok-typo { background: var(--danger-soft); color: var(--danger); text-decoration: underline wavy var(--danger); padding: 1px 4px; border-radius: 5px; font-weight: 700; }
+    .tok-fix { font-family: var(--font-sans); font-size: 0.72rem; color: var(--success); background: var(--success-soft); padding: 1px 5px; border-radius: 4px; margin-left: 2px; font-weight: 700; }
+    .tok-miss { background: var(--amber-soft); color: var(--amber); border: 1px dashed var(--amber-border); padding: 1px 5px; border-radius: 5px; font-size: 0.88em; font-weight: 700; }
+    .tok-case { background: var(--grammar-soft); color: var(--grammar); padding: 1px 4px; border-radius: 5px; }
+    .tok-extra { color: var(--text-faint); text-decoration: line-through; padding: 1px 3px; }
+    .issue-list { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .issue-item {
+      padding: 8px 10px; border-radius: 9px; font-size: 0.84rem;
+      border: 1px solid var(--border); background: var(--surface-2);
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+    }
+    .issue-item.danger { background: var(--danger-soft); border-color: var(--danger-border); }
+    .issue-item.warn { background: var(--amber-soft); border-color: var(--amber-border); }
+    .issue-item.info { background: var(--grammar-soft); border-color: var(--grammar-border); }
+    .issue-item.success { background: var(--success-soft); border-color: var(--success-border); }
+
+    /* =====================================================================
+       3. Upgrade #3: Usage Error Notebook (Bar Chart + Red/Green Cards)
+       ===================================================================== */
+    .weak-chart { display: flex; flex-direction: column; gap: 6px; }
+    .wc-row {
+      display: grid; grid-template-columns: 74px 1fr 48px; align-items: center; gap: 8px;
+      cursor: pointer; padding: 3px 4px; border-radius: 7px;
+    }
+    .wc-row:hover { background: var(--surface-2); }
+    .wc-row.active { background: var(--primary-soft); }
+    .wc-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .wc-track { height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .wc-fill { height: 100%; border-radius: 999px; background: var(--danger); transition: width 0.25s ease; }
+    .wc-val { font-size: 0.76rem; font-family: var(--font-mono); color: var(--text-muted); text-align: right; }
+
+    .err-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px 13px;
+      box-shadow: var(--shadow-sm);
+    }
+    .err-card.srs-mastered { opacity: 0.62; }
+    .strip-wrong {
+      background: var(--danger-soft);
+      border-left: 3.5px solid var(--danger);
+      padding: 7px 10px;
+      border-radius: 0 8px 8px 0;
+      font-family: var(--font-en);
+      font-size: 0.94rem;
+      color: var(--danger);
+      text-decoration: line-through;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .strip-right {
+      background: var(--success-soft);
+      border-left: 3.5px solid var(--success);
+      padding: 7px 10px;
+      border-radius: 0 8px 8px 0;
+      font-family: var(--font-en);
+      font-size: 0.95rem;
+      color: var(--success);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .strip-right.masked .right-text {
+      filter: blur(6px);
+      user-select: none;
+    }
+    .srs-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; align-items: center; }
+    .srs-btn {
+      min-height: 30px; padding: 2px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text-muted); font-size: 0.75rem; font-weight: 700; cursor: pointer;
+    }
+    .srs-btn.active-hard { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    .srs-btn.active-mid { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+    .srs-btn.active-done { background: var(--success-soft); border-color: var(--success-border); color: var(--success); }
+
+    .group-accordion summary {
+      cursor: pointer; list-style: none;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-weight: 700; font-size: 0.9rem; margin-bottom: 6px;
+    }
+    .group-accordion summary::-webkit-details-marker { display: none; }
+
+    /* =====================================================================
+       4. Upgrade #2: Dual-Breakpoint Phone + Tablet Virtual Keyboard
+       ===================================================================== */
+    .kb-dock {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      width: 100%;
+      background: var(--kb-bg);
+      border-top: 1px solid var(--border-strong);
+      padding: 0 2px calc(5px + var(--safe-bottom));
+      z-index: 40;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      box-shadow: 0 -4px 16px rgba(42, 36, 30, 0.10);
+    }
+    .kb-dock.hidden { display: none; }
+
+    .kb-shell {
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (min-width: 768px) {
+      .kb-shell[data-kb-layout="wide"] { max-width: 960px; padding: 0 12px; }
+      .kb-shell[data-kb-layout="split"] { max-width: 1120px; padding: 0 14px; }
+      .kb-shell[data-kb-layout="left"] { max-width: 430px; margin-left: 10px; margin-right: auto; }
+      .kb-shell[data-kb-layout="right"] { max-width: 430px; margin-left: auto; margin-right: 10px; }
+    }
+
+    .kb-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 4px; padding: 4px 3px 3px;
+      border-bottom: 1px solid rgba(42, 36, 30, 0.08);
+      margin-bottom: 4px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .kb-toolbar::-webkit-scrollbar { display: none; }
+    .kb-tb-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .kb-tb-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      min-height: 32px; min-width: 34px; padding: 0 8px;
+      border-radius: 7px; border: 1px solid transparent;
+      background: var(--key-fn); color: var(--text);
+      font-family: inherit; font-size: 0.76rem; font-weight: 700;
+      cursor: pointer; touch-action: manipulation; white-space: nowrap;
+    }
+    .kb-tb-btn.is-on { background: var(--primary-soft); color: var(--primary); border-color: rgba(44, 94, 79, 0.25); }
+    .kb-tb-btn:active { background: var(--key-pressed); transform: scale(0.95); }
+
+    .tablet-only { display: none; }
+    @media (min-width: 768px) { .tablet-only { display: inline-flex; } }
+
+    .kb-body.collapsed { display: none; }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 3px;
+      margin-bottom: 4px;
+      padding: 0 1px;
+    }
+    .kb-row.row-mid { padding: 0 10px; }
+
+    /* Split Tablet Layout */
+    .kb-split-row {
+      display: grid;
+      grid-template-columns: 1fr 124px 1fr;
+      gap: 10px;
+      margin-bottom: 5px;
+      align-items: center;
+    }
+    .kb-half { display: flex; gap: 4px; }
+    .kb-bridge { display: flex; gap: 4px; justify-content: center; }
+
+    .key-btn {
+      flex: 1 1 0;
+      height: var(--key-h);
+      min-width: 0;
+      border: none;
+      border-radius: 8px;
+      background: var(--key-bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: var(--key-font);
+      font-weight: 500;
+      box-shadow: var(--shadow-key);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      padding: 0;
+      will-change: transform;
+    }
+    .key-btn.punct { height: var(--key-punct-h); font-size: 1.12rem; font-family: var(--font-en); background: var(--surface-2); }
+    .key-btn.fn { flex: 1.45 1 0; background: var(--key-fn); font-size: 0.96rem; font-weight: 700; }
+    .key-btn.punct-big { flex: 1.05 1 0; font-family: var(--font-en); font-size: 1.35rem; font-weight: 700; background: var(--surface-2); }
+    .key-btn.space { flex: 4.5 1 0; font-size: 0.85rem; color: var(--text-muted); }
+    .key-btn.enter-key { flex: 1.55 1 0; background: var(--primary); color: var(--primary-contrast); font-size: 0.92rem; font-weight: 700; }
+    .key-btn.active-mod { background: var(--primary); color: var(--primary-contrast); }
+    .key-btn.caps-lock { box-shadow: inset 0 -3px 0 var(--amber), var(--shadow-key); }
+    .key-btn.is-pressed { background: var(--key-pressed); transform: scale(0.95); }
+    .key-btn.enter-key.is-pressed { background: var(--primary-hover); }
+
+    /* Physical keyboard detected floating pill */
+    .hw-kb-pill {
+      position: fixed; bottom: calc(14px + var(--safe-bottom)); right: 14px;
+      z-index: 45; padding: 8px 14px; border-radius: 999px;
+      background: var(--text); color: var(--bg);
+      font-size: 0.8rem; font-weight: 600;
+      box-shadow: var(--shadow-md);
+      cursor: pointer; display: none; align-items: center; gap: 6px;
+    }
+    .hw-kb-pill.show { display: inline-flex; }
+
+    /* Single Shared GPU Key Bubble */
+    .key-bubble {
+      position: fixed; top: 0; left: 0;
+      width: 56px; height: 62px;
+      border-radius: 12px;
+      background: var(--surface); border: 1.5px solid var(--border-strong);
+      color: var(--text); font-size: 1.9rem; font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow-md);
+      pointer-events: none; z-index: 9999; opacity: 0;
+      transform: translate3d(-9999px, -9999px, 0);
+      will-change: transform, opacity;
+    }
+    .key-bubble.show { opacity: 1; }
+
+    /* Drawer & Modals */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(23, 25, 28, 0.48);
+      z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 84vw);
+      background: var(--surface); border-right: 1px solid var(--border);
+      box-shadow: var(--shadow-md); z-index: 65;
+      transform: translateX(-100%); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column;
+      padding: calc(12px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 48px; padding: 10px 12px; border-radius: var(--radius-md);
+      border: none; background: transparent; color: var(--text);
+      font-family: inherit; font-size: 0.96rem; font-weight: 600;
+      cursor: pointer; text-align: left; width: 100%;
+    }
+    .nav-item.active { background: var(--primary-soft); color: var(--primary); }
+    .nav-count { font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); font-weight: 700; }
+
+    .seg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .seg-tab { min-height: 40px; border: none; border-radius: 9px; background: transparent; color: var(--text-muted); font-family: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer; }
+    .seg-tab.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    /* Forms & Settings */
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field label { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); }
+    .input, .textarea, .select {
+      width: 100%; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.45;
+    }
+    .textarea { min-height: 98px; resize: vertical; font-family: var(--font-mono); font-size: 13.5px; }
+    .note-textarea { width: 100%; min-height: 52px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 15px; resize: vertical; margin-top: 6px; }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-info strong { display: block; font-size: 0.9rem; }
+    .setting-info span { display: block; font-size: 0.76rem; color: var(--text-muted); }
+    .switch { position: relative; display: inline-block; width: 46px; height: 27px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: 999px; cursor: pointer; }
+    .slider::before { content: ""; position: absolute; width: 21px; height: 21px; left: 2px; top: 2px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-sm); transition: transform 0.15s ease; }
+    .switch input:checked + .slider { background: var(--primary); border-color: var(--primary); }
+    .switch input:checked + .slider::before { transform: translateX(19px); }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (min-width: 560px) { .stats-grid { grid-template-columns: repeat(3, 1fr); } }
+    .stat-box { padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border); }
+    .stat-val { font-family: var(--font-serif); font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+    .stat-lbl { font-size: 0.74rem; color: var(--text-muted); }
+
+    .empty-state {
+      text-align: center; padding: 30px 18px;
+      background: var(--surface); border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+    }
+    .preview-item { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); padding: 10px 12px; margin-bottom: 8px; }
+    .preview-item.dup { opacity: 0.72; border-style: dashed; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(23, 25, 28, 0.56); z-index: 80; display: none; align-items: center; justify-content: center; padding: 14px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet { width: 100%; max-width: 580px; max-height: 88dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-md); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+    .drill-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 90; display: none; flex-direction: column; height: 100dvh; }
+    .drill-overlay.open { display: flex; }
+    .drill-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 290px; }
+    .drill-card { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-md); text-align: center; }
+
+    .toast {
+      position: fixed; top: calc(58px + var(--safe-top)); left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: var(--text); color: var(--bg); padding: 8px 16px;
+      border-radius: 999px; font-size: 0.84rem; font-weight: 600;
+      box-shadow: var(--shadow-md); z-index: 120; opacity: 0; pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease; max-width: 90vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Print A4 Two-Column Exam Handout */
+    #print-area { display: none; }
+    @media print {
+      body, html { background: #fff !important; color: #111 !important; overflow: visible !important; height: auto !important; }
+      .app-shell, .drawer, .drawer-backdrop, .modal-backdrop, .drill-overlay, .toast, .key-bubble, .hw-kb-pill, .kb-dock { display: none !important; }
+      #print-area { display: block !important; padding: 10mm; font-family: "Noto Serif TC", "Songti TC", Georgia, serif; color: #111; }
+      #print-area h1 { font-size: 16pt; margin: 0 0 4pt; border-bottom: 2px solid #222; padding-bottom: 4pt; }
+      #print-area h2 { font-size: 12pt; margin: 12pt 0 5pt; border-bottom: 1px solid #999; padding-bottom: 2pt; break-after: avoid; }
+      .print-cols { column-count: 2; column-gap: 7mm; font-size: 8.8pt; line-height: 1.45; }
+      .print-item { break-inside: avoid; border: 1px solid #ccc; border-radius: 4px; padding: 4pt 6pt; margin-bottom: 5pt; }
+      .print-wrong { color: #9b2226; text-decoration: line-through; }
+      .print-right { color: #1b4332; font-weight: bold; }
+    }
+  </style>
+  <link rel="stylesheet" href="errorbook.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Slim Sticky Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <button class="icon-btn" id="btn-menu" title="選單" aria-label="開啟選單">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="backup-dot" id="menu-backup-dot" style="display:none;"></span>
+        </button>
+        <div class="brand-wrap">
+          <span class="brand-title">學測翻譯練功坊</span>
+          <span class="save-status-mini" id="hdr-save-status">已自動存檔</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button class="hdr-pill" id="hdr-batch-btn" title="開啟批次 AI 精批">
+          <span>待批</span>
+          <span class="count-badge" id="hdr-batch-count">0</span>
+        </button>
+        <button class="icon-btn" id="btn-theme-toggle" aria-label="切換深淺主題" style="min-width:38px;">
+          <svg id="icon-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Area -->
+    <main class="main-scroll" id="main-scroll">
+      <!-- ==================== VIEW 1: 練習室 ==================== -->
+      <section class="view-container active" id="view-practice">
+        <div id="practice-empty" class="empty-state" style="display:none;">
+          <h2 style="font-family:var(--font-serif); margin:0 0 8px;">目前題庫還是空的</h2>
+          <p class="muted" style="margin:0 auto 16px; max-width:440px;">
+            已為你保留空白初始題庫。你可以貼上先前轉換好的 JSON 題庫（如 Unit 19 / Unit 20），或還原 `.json` 備份檔就能立刻開練。
+          </p>
+          <div class="btn-row" style="justify-content:center;">
+            <button class="btn btn-primary" id="empty-btn-import">前往匯入 JSON 題庫</button>
+            <button class="btn btn-soft" id="empty-btn-copy-ai">複製 AI 轉題庫指令</button>
+            <label class="btn" style="cursor:pointer;">
+              還原備份檔 (.json)
+              <input type="file" id="empty-backup-file" accept=".json,application/json" style="display:none;" />
+            </label>
+          </div>
+        </div>
+
+        <div id="practice-workspace" style="display:none; flex-direction:column; gap:10px;">
+          <!-- Compact Progress, Heatmap & Sequence Mode Strip -->
+          <div class="card" style="padding:10px 12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:7px;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <div class="heatmap-row" id="heatmap-7d" title="近 7 天練習紀錄"></div>
+                <span class="faint" id="daily-goal-label">今日 0 / 6 題</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="faint" id="round-progress-label">本輪 1 / 1</span>
+                <button class="btn btn-sm" id="btn-reshuffle" style="min-height:28px; padding:2px 8px; font-size:0.74rem;">重新洗牌</button>
+              </div>
+            </div>
+            <div class="progress-bar" style="margin-bottom:8px;"><div class="progress-fill" id="round-progress-fill" style="width:0%;"></div></div>
+
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:7px;">
+              <div class="mode-switch">
+                <button class="mode-btn active" data-pmode="single">單句精練</button>
+                <button class="mode-btn" data-pmode="pair">雙句成組</button>
+                <button class="mode-btn" data-pmode="exam">考場模擬</button>
+              </div>
+              <select class="select" id="seq-mode-select" style="width:auto; padding:4px 8px; font-size:0.82rem; min-height:34px;">
+                <option value="shuffle">順序：完全隨機洗牌</option>
+                <option value="difficulty">順序：難度漸進 (L1→L3)</option>
+                <option value="group_shuffle">順序：題組隨機（學測實戰）</option>
+                <option value="weighted">順序：弱點加權隨機</option>
+                <option value="original">順序：原題庫順序</option>
+              </select>
+            </div>
+
+            <div class="scroll-row" id="practice-filter-row"></div>
+          </div>
+
+          <!-- Exam Timer Banner -->
+          <div class="exam-banner" id="exam-banner" style="display:none;">
+            <div>
+              <strong id="exam-title">考場計時模擬（雙句 8 分）</strong>
+              <span class="muted" style="margin-left:6px;" id="exam-score-lbl"></span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="exam-timer" id="exam-timer">08:00</span>
+              <button class="btn btn-sm" id="btn-timer-toggle" style="min-height:32px; padding:2px 8px;">暫停</button>
+              <button class="btn btn-sm" id="btn-timer-reset" style="min-height:32px; padding:2px 8px;">重設</button>
+            </div>
+          </div>
+
+          <!-- Active Question(s) Card -->
+          <div class="card" id="question-card" style="padding:13px 14px;">
+            <div id="question-slots"></div>
+
+            <!-- Action Bar -->
+            <div class="practice-actions">
+              <button class="btn btn-amber" id="btn-hint-next">提示 1</button>
+              <button class="btn btn-primary" id="btn-grade">離線批改</button>
+              <button class="btn btn-grammar" id="btn-add-batch">加入待批改</button>
+              <button class="btn" id="btn-next-q">下一題</button>
+            </div>
+
+            <div id="hints-container"></div>
+          </div>
+
+          <!-- Offline Grading Result -->
+          <div id="grade-result-card" class="grade-card" style="display:none;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: 錯題本 ==================== -->
+      <section class="view-container" id="view-errors">
+        <div class="card" style="padding:12px 14px;">
+          <div class="card-header" style="margin-bottom:8px;">
+            <h2 class="card-title">錯題本與弱點分析</h2>
+            <button class="btn btn-sm btn-soft" id="btn-open-print-cfg">進階 A4 講義匯出</button>
+          </div>
+          <div class="seg-tabs">
+            <button class="seg-tab active" data-errtab="usage">用法／文法錯題本</button>
+            <button class="seg-tab" data-errtab="typos">拼字地雷榜</button>
+          </div>
+        </div>
+
+        <!-- Usage / Grammar Error Notebook -->
+        <div id="panel-usage" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="card" style="padding:12px 14px;">
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong style="font-size:0.88rem;">弱點分佈圖（點擊條狀篩選）</strong>
+              <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; cursor:pointer; font-weight:600; color:var(--primary);">
+                <input type="checkbox" id="chk-mask-answers" /> 遮答案模式
+              </label>
+            </div>
+            <div class="weak-chart" id="usage-weak-chart"></div>
+          </div>
+
+          <div class="card" style="padding:11px 13px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:7px;">
+              <input class="input" id="usage-search" placeholder="搜尋錯句、正解或備註..." style="flex:1; min-width:150px; padding:7px 10px; font-size:15px;" />
+              <select class="select" id="usage-group-by" style="width:auto; padding:6px 8px; font-size:0.82rem;">
+                <option value="none">不分組</option>
+                <option value="category">依錯誤類別分組</option>
+                <option value="unit">依來源單元分組</option>
+              </select>
+              <select class="select" id="usage-sort-by" style="width:auto; padding:6px 8px; font-size:0.82rem;">
+                <option value="count">錯最多次優先</option>
+                <option value="recent">最新加入</option>
+                <option value="srs">尚未熟練優先</option>
+              </select>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <div class="scroll-row" id="usage-srs-filter">
+                <button class="chip active" data-usrs="all">全部狀態</button>
+                <button class="chip" data-usrs="hard">還不熟</button>
+                <button class="chip" data-usrs="mid">有點印象</button>
+                <button class="chip" data-usrs="done">已精通</button>
+              </div>
+              <button class="btn btn-sm btn-primary" id="btn-add-usage">+ 手動新增錯題</button>
+            </div>
+          </div>
+
+          <div id="usage-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Spelling Typo Leaderboard -->
+        <div id="panel-typos" style="display:none; flex-direction:column; gap:10px;">
+          <div class="card" style="padding:11px 13px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="scroll-row" id="typo-filter-row">
+                <button class="chip active" data-tfilter="danger">危險區</button>
+                <button class="chip" data-tfilter="cleared">已解除</button>
+                <button class="chip" data-tfilter="all">全部</button>
+              </div>
+              <div class="btn-row" style="gap:6px;">
+                <button class="btn btn-sm btn-primary" id="btn-start-typo-drill">拼字快閃重測</button>
+                <button class="btn btn-sm" id="btn-add-typo">+ 新增</button>
+              </div>
+            </div>
+          </div>
+          <div id="typo-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: 批次 AI 精批 ==================== -->
+      <section class="view-container" id="view-batch">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">待批改籃（<span id="batch-q-count">0</span> 題）</h2>
+            <button class="btn btn-sm btn-danger" id="btn-clear-batch">清空籃子</button>
+          </div>
+          <p class="muted" style="margin:0 0 8px;">一次累積 4～8 句打包送批，AI 抓錯更準也更省時間。回傳 JSON 貼回下方即可自動歸檔成績與錯題！</p>
+          <div class="setting-row" style="padding:6px 0 8px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); margin-bottom:10px;">
+            <div class="setting-info"><strong>加入待批改後自動跳下一題</strong><span>連寫多句最順手</span></div>
+            <label class="switch"><input type="checkbox" id="chk-auto-next-batch" /><span class="slider"></span></label>
+          </div>
+          <div id="batch-queue-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+          <button class="btn btn-primary" id="btn-copy-batch-prompt" style="width:100%;">一鍵複製批次 AI 精批指令</button>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:6px;">貼回並匯入 AI 批改結果 JSON</h2>
+          <textarea class="textarea" id="ai-import-input" placeholder='貼上 AI 回傳的 JSON 陣列（自動忽略 ```json 外框與前後文字）'></textarea>
+          <div class="btn-row" style="margin-top:8px; justify-content:space-between;">
+            <button class="btn btn-sm" id="btn-clear-ai-input">清空</button>
+            <button class="btn btn-grammar" id="btn-parse-ai-json">解析並預覽</button>
+          </div>
+          <div id="ai-import-preview" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card" id="ai-import-summary" style="display:none;"></div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:8px;">AI 批改歷史紀錄</h2>
+          <div id="ai-history-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: 題庫管理 ==================== -->
+      <section class="view-container" id="view-bank">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">匯入 JSON 題庫（重複防呆）</h2>
+            <button class="btn btn-sm btn-soft" id="btn-copy-ai-prompt">複製 AI 轉題庫指令</button>
+          </div>
+          <textarea class="textarea" id="json-import-input" placeholder='[{"zh":"...","answer":"...","tags":["Unit 19","倒裝句"]}]'></textarea>
+          <div class="btn-row" style="margin-top:8px; justify-content:space-between;">
+            <label class="btn btn-sm" style="cursor:pointer;">
+              上傳 .json 檔
+              <input type="file" id="json-import-file" accept=".json,application/json" style="display:none;" />
+            </label>
+            <button class="btn btn-sm btn-primary" id="btn-preview-bank-import">檢查並預覽匯入</button>
+          </div>
+          <div id="json-import-preview" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">已收錄題目（<span id="bank-total-count">0</span>）</h2>
+            <button class="btn btn-sm btn-primary" id="btn-open-add-q">+ 手動新增</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <input class="input" id="bank-search" placeholder="搜尋中文、英文或標籤..." style="flex:1; min-width:160px; padding:7px 10px;" />
+            <select class="select" id="bank-diff-filter" style="width:auto; padding:6px 8px; font-size:0.84rem;">
+              <option value="ALL">全部難度</option>
+              <option value="1">L1 基礎</option>
+              <option value="2">L2 進階</option>
+              <option value="3">L3 挑戰</option>
+            </select>
+          </div>
+          <div class="scroll-row" id="bank-tag-row" style="margin-bottom:8px;"></div>
+          <div id="bank-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: 存檔與設定 ==================== -->
+      <section class="view-container" id="view-settings">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">存檔健康面板與三層備份</h2>
+            <span class="badge badge-l3" id="backup-remind-badge" style="display:none;">建議備份</span>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-val" id="stat-q">0</div><div class="stat-lbl">題庫總數</div></div>
+            <div class="stat-box"><div class="stat-val" id="stat-typos">0</div><div class="stat-lbl">拼字地雷</div></div>
+            <div class="stat-box"><div class="stat-val" id="stat-usage">0</div><div class="stat-lbl">用法錯題</div></div>
+            <div class="stat-box"><div class="stat-val" id="stat-ai">0</div><div class="stat-lbl">AI 批改</div></div>
+            <div class="stat-box"><div class="stat-val" id="stat-kb">0 KB</div><div class="stat-lbl">空間使用</div></div>
+            <div class="stat-box"><div class="stat-val" id="stat-last-bk" style="font-size:0.88rem; line-height:1.8;">尚未</div><div class="stat-lbl">上次備份</div></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-export-backup">下載 .json 完整備份</button>
+            <label class="btn" style="cursor:pointer;">
+              匯入備份檔
+              <input type="file" id="backup-import-file" accept=".json,application/json" style="display:none;" />
+            </label>
+            <button class="btn btn-soft btn-sm" id="btn-enrich-legacy">補齊舊題庫分類與難度</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:6px;">偏好設定與鍵盤優化</h2>
+          <div class="setting-row">
+            <div class="setting-info"><strong>主題配色</strong><span>溫暖米白紙感 / 護眼深色</span></div>
+            <select class="select" id="set-theme" style="width:auto; padding:6px 10px;"><option value="light">溫暖米白紙感</option><option value="dark">護眼深色</option></select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>虛擬鍵盤大小</strong><span>手機 54/62/70px · 平板 62/68/76px</span></div>
+            <select class="select" id="set-kb-size" style="width:auto; padding:6px 10px;"><option value="standard">標準</option><option value="large">加大（預設）</option><option value="xlarge">特大</option></select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>平板鍵盤版面（寬度 ≥768px）</strong><span>雙手寬大 / 雙拇指分離 / 單手</span></div>
+            <select class="select" id="set-kb-layout" style="width:auto; padding:6px 10px;"><option value="wide">雙手寬大</option><option value="split">雙拇指分離</option><option value="left">單手靠左</option><option value="right">單手靠右</option></select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>語音朗讀速度</strong><span>呼叫裝置離線語音 (Web Speech API)</span></div>
+            <select class="select" id="set-speech-rate" style="width:auto; padding:6px 10px;"><option value="0.8">0.8x 慢速</option><option value="1.0">1.0x 正常</option></select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>每日目標題數</strong><span>進度條基準</span></div>
+            <input class="input" type="number" id="set-daily-goal" min="1" max="50" style="width:74px; text-align:center; padding:6px;" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>標點與大小寫嚴格扣分</strong><span>關閉時僅顯示柔和提醒，不扣分也不進地雷榜</span></div>
+            <label class="switch"><input type="checkbox" id="set-strict-punct" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>改用系統鍵盤（模式 B）</strong><span>實體鍵盤或純練句型時可切換</span></div>
+            <label class="switch"><input type="checkbox" id="set-use-native" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>按鍵放大氣泡預覽</strong><span>單一共享氣泡，GPU 加速</span></div>
+            <label class="switch"><input type="checkbox" id="set-kb-bubble" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>震動回饋 / 按鍵微弱音</strong><span>支援的行動裝置有效</span></div>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <label style="font-size:0.8rem;"><input type="checkbox" id="set-kb-haptic" /> 震動</label>
+              <label style="font-size:0.8rem;"><input type="checkbox" id="set-kb-sound" /> 音效</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="btn-row">
+            <button class="btn btn-soft" id="btn-set-print-cfg">進階 A4 考前講義匯出</button>
+            <button class="btn btn-danger btn-sm" id="btn-reset-all">清空全部資料</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Docked Edge-to-Edge Mode A Virtual Keyboard -->
+    <div class="kb-dock hidden" id="practice-kb-dock">
+      <div class="kb-shell" id="practice-kb-shell" data-kb-layout="wide">
+        <div class="kb-toolbar" id="practice-kb-toolbar">
+          <div class="kb-tb-group">
+            <button type="button" class="kb-tb-btn" data-tb="left">◀</button>
+            <button type="button" class="kb-tb-btn" data-tb="right">▶</button>
+            <button type="button" class="kb-tb-btn" data-tb="punct" id="tb-punct-btn">標點</button>
+            <button type="button" class="kb-tb-btn" data-tb="size" id="tb-size-btn">加大</button>
+            <button type="button" class="kb-tb-btn tablet-only" data-tb="layout" id="tb-layout-btn">寬大</button>
+          </div>
+          <div class="kb-tb-group">
+            <button type="button" class="kb-tb-btn" data-tb="sys">系統</button>
+            <button type="button" class="kb-tb-btn" data-tb="collapse" id="tb-collapse-btn">收合▾</button>
+          </div>
+        </div>
+        <div class="kb-body" id="practice-kb-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Physical Keyboard Detected Pill -->
+  <button class="hw-kb-pill" id="hw-kb-pill">偵測到實體鍵盤：收起虛擬鍵盤</button>
+
+  <!-- Navigation Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="nav-drawer">
+    <div class="drawer-head">
+      <span class="brand-title">學測翻譯練功坊</span>
+      <button class="icon-btn" id="btn-drawer-close" style="min-width:36px; min-height:36px;">✕</button>
+    </div>
+    <nav style="display:flex; flex-direction:column; gap:5px; flex:1;">
+      <button class="nav-item active" data-view="practice"><span>練習室</span><span class="nav-count" id="nav-count-q">0</span></button>
+      <button class="nav-item" data-view="errors"><span>錯題本</span><span class="nav-count" id="nav-count-err">0</span></button>
+      <button class="nav-item" data-view="batch"><span>批次 AI 精批</span><span class="nav-count" id="nav-count-batch">0</span></button>
+      <button class="nav-item" data-view="bank"><span>題庫管理</span><span class="nav-count" id="nav-count-bank">0</span></button>
+      <button class="nav-item" data-view="settings"><span>存檔與設定</span><span class="backup-dot" id="drawer-backup-dot" style="display:none; position:static;"></span></button>
+    </nav>
+    <div class="faint" style="padding-top:10px; border-top:1px solid var(--border); text-align:center;">完全離線 · 本機自動存檔</div>
+  </aside>
+
+  <!-- Generic Modal -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 class="card-title" id="modal-title">標題</h3>
+        <button class="icon-btn" id="btn-modal-close" style="min-width:34px; min-height:34px;">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Typo Flashcard Drill Overlay -->
+  <div class="drill-overlay" id="drill-overlay">
+    <header class="app-header">
+      <span class="brand-title">拼字快閃重測</span>
+      <div class="header-right">
+        <span class="hdr-pill" id="drill-counter">1 / 1</span>
+        <button class="btn btn-sm" id="btn-drill-close">結束</button>
+      </div>
+    </header>
+    <div class="drill-body">
+      <div class="drill-card">
+        <div class="faint" id="drill-streak-info" style="margin-bottom:6px;">連對 2 次即解除地雷</div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;">
+          <span id="drill-context" class="muted"></span>
+          <button class="speaker-btn" id="btn-drill-speak" title="朗讀單字">🔊</button>
+        </div>
+        <div id="drill-hint-mask" style="font-family:var(--font-mono); font-size:1.35rem; letter-spacing:0.12em; color:var(--grammar); margin-bottom:12px; font-weight:700;"></div>
+        <div id="drill-editor" class="custom-editor" style="min-height:58px; text-align:center; font-size:1.35rem; font-weight:600; border-color:var(--primary);"></div>
+        <div id="drill-feedback" style="margin-top:10px; min-height:24px; font-weight:700;"></div>
+        <div class="btn-row" style="justify-content:center; margin-top:12px;">
+          <button class="btn btn-sm btn-amber" id="btn-drill-hint">顯示提示</button>
+          <button class="btn btn-primary" id="btn-drill-check">檢查拼字</button>
+          <button class="btn btn-soft" id="btn-drill-next" style="display:none;">下一字</button>
+        </div>
+      </div>
+    </div>
+    <div class="kb-dock" id="drill-kb-dock">
+      <div class="kb-shell" data-kb-layout="wide">
+        <div class="kb-body" id="drill-kb-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared GPU Key Bubble -->
+  <div class="key-bubble" id="key-bubble"></div>
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+  <!-- A4 Print Area -->
+  <div id="print-area"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =================================================================
+         1. Constants, Grammar Classifier & US/UK Tolerance Dictionary
+         ================================================================= */
+      const STORAGE_KEY = 'gsat_translation_studio_v1';
+      const KB_SIZES = ['standard', 'large', 'xlarge'];
+      const KB_SIZE_LABELS = { standard: '標準', large: '加大', xlarge: '特大' };
+      const KB_LAYOUTS = ['wide', 'split', 'left', 'right'];
+      const KB_LAYOUT_LABELS = { wide: '寬大', split: '分離', left: '靠左', right: '靠右' };
+
+      const GRAMMAR_KEYWORDS = [
+        '倒裝句','強調句型','分詞構句','分詞','假設語氣','關係子句','名詞子句','被動語態',
+        '條件句','平行結構','虛主詞','動名詞主詞','對比句型','轉折詞','固定句型',
+        '對等連接詞','比較','時態','介系詞','分詞片語','副詞子句'
+      ];
+
+      // US/UK spelling & hyphenation equivalence pairs (lowercase)
+      const EQUIV_PAIRS = [
+        ['color','colour'],['favor','favour'],['honor','honour'],['neighbor','neighbour'],
+        ['behavior','behaviour'],['analyze','analyse'],['realize','realise'],['organize','organise'],
+        ['recognize','recognise'],['memorize','memorise'],['center','centre'],['theater','theatre'],
+        ['traveling','travelling'],['canceled','cancelled'],['defense','defence'],['license','licence'],
+        ['program','programme'],['catalog','catalogue'],['dialog','dialogue'],['practice','practise'],
+        ['gray','grey'],['fulfill','fulfil'],['judgment','judgement'],['artifact','artefact'],
+        ['summarize','summarise'],['emphasize','emphasise'],['utilize','utilise'],['prioritize','prioritise'],
+        ['criticize','criticise'],['apologize','apologise'],['symbolize','symbolise'],
+        ['commercialize','commercialise'],['globalize','globalise'],['minimize','minimise'],
+        ['maximize','maximise'],['stabilize','stabilise'],['visualise','visualize'],
+        ['modernize','modernise'],['standardize','standardise'],['economize','economise'],
+        ['secondhand','second-hand']
+      ];
+      const SPELLING_MAP = new Map();
+      EQUIV_PAIRS.forEach(([a, b]) => { SPELLING_MAP.set(a, a); SPELLING_MAP.set(b, a); });
+      const HYPHEN_COMPOUNDS = [
+        'energy-efficient','well-designed','long-term','short-term','face-to-face',
+        'second-hand','self-doubt','eco-friendly','part-time'
+      ];
+
+      const DEFAULT_SETTINGS = {
+        theme: 'light',
+        kbSize: 'large',
+        kbLayout: 'wide',
+        kbPunct: true,
+        kbBubble: true,
+        kbHaptic: true,
+        kbSound: false,
+        useNativeKeyboard: false,
+        speechRate: 1.0,
+        dailyGoal: 6,
+        strictPunct: false,
+        autoNextOnBatch: true,
+        seqMode: 'shuffle',
+        practiceMode: 'single',
+        maskUsageAnswers: false
+      };
+
+      function createDefaultState() {
+        return {
+          version: 3,
+          questions: [],       // Strictly EMPTY initially
+          typos: {},           // lower(correct) -> { correct, wrongForms:{}, totalMistakes, correctStreak, status, context, note }
+          usages: [],          // { id, qId, zh, unit, category, snippet, correction, note, count, srs:'hard'|'mid'|'done', updatedAt }
+          history: [],
+          aiQueue: [],         // { id, zh, answer, userAnswer, addedAt }
+          aiLogs: [],          // { uid, id, zh, batchId, score, maxScore, studentAnswer, corrected, polished, summary, typos, usages, importedAt }
+          aiFingerprints: {},
+          drafts: {},
+          activityDays: {},    // YYYY-MM-DD -> count
+          shuffleBag: { key: '', queue: [], index: 0 },
+          settings: { ...DEFAULT_SETTINGS },
+          backupMeta: { lastBackupAt: null, errorCountAtLastBackup: 0 }
+        };
+      }
+
+      /* =================================================================
+         2. Safe Backward-Compatible Storage & Enrichment
+         ================================================================= */
+      function stableHash(s) {
+        let h = 5381;
+        for (let i = 0; i < s.length; i++) h = ((h << 5) + h) ^ s.charCodeAt(i);
+        return (h >>> 0).toString(36);
+      }
+      function uid(p = 'id') { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`; }
+      function todayKey(offsetDays = 0) {
+        const d = new Date(); d.setDate(d.getDate() + offsetDays);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function escHtml(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      function isExamTag(t) { return /\d{2,3}\s*學測/.test(String(t || '')); }
+      function isGrammarTag(t) { return GRAMMAR_KEYWORDS.some(k => String(t || '').includes(k)); }
+      function isUnitTag(t) { return /^Unit\s*\d+/i.test(String(t || '').trim()) || /^p\.?\s*\d+/i.test(String(t || '').trim()); }
+
+      function calcDifficulty(q) {
+        if (q.difficulty && [1, 2, 3].includes(Number(q.difficulty))) return Number(q.difficulty);
+        let pts = 0;
+        const wc = String(q.answer || '').trim().split(/\s+/).filter(Boolean).length;
+        if (wc >= 16) pts += 2.2;
+        else if (wc >= 11) pts += 1.2;
+        const tags = Array.isArray(q.tags) ? q.tags : [];
+        const gramCount = tags.filter(isGrammarTag).length;
+        pts += Math.min(2.5, gramCount * 1.1);
+        if (tags.some(isExamTag)) pts += 1.5;
+        const kws = Array.isArray(q.keywords) ? q.keywords : [];
+        if (kws.length >= 4) pts += 1;
+        const avgKwLen = kws.length ? kws.reduce((s, k) => s + String(k.en || k).length, 0) / kws.length : 0;
+        if (avgKwLen >= 12) pts += 0.8;
+        if (q.stats && q.stats.attempts > 0 && (q.stats.avgScore ?? q.stats.bestScore ?? 4) < 2.5) pts += 1;
+        if (pts >= 3.6) return 3;
+        if (pts >= 1.8) return 2;
+        return 1;
+      }
+
+      function inferPairGroup(q) {
+        if (q.pairGroup) return q.pairGroup;
+        const tags = Array.isArray(q.tags) ? q.tags : [];
+        const unit = tags.find(isUnitTag);
+        const topic = tags.find(t => !isUnitTag(t) && !isGrammarTag(t) && !isExamTag(t));
+        if (unit && topic) return `${unit} · ${topic}`;
+        return '';
+      }
+
+      function normalizeKeywords(kws) {
+        if (!Array.isArray(kws)) return [];
+        return kws.map(k => typeof k === 'string'
+          ? { en: k.trim(), zh: '', pos: '' }
+          : { en: String(k.en || '').trim(), zh: String(k.zh || '').trim(), pos: String(k.pos || '').trim() }
+        ).filter(k => k.en);
+      }
+
+      function enrichQuestion(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const zh = String(raw.zh || '').trim();
+        const answer = String(raw.answer || '').trim();
+        if (!zh || !answer) return null;
+        const q = {
+          id: raw.id ? String(raw.id) : `q_${stableHash(zh + '|' + answer)}`,
+          zh, answer,
+          altAnswers: Array.isArray(raw.altAnswers) ? raw.altAnswers.map(s => String(s).trim()).filter(Boolean) : [],
+          keywords: normalizeKeywords(raw.keywords),
+          hintPattern: raw.hintPattern ? String(raw.hintPattern).trim() : '',
+          pitfalls: Array.isArray(raw.pitfalls) ? raw.pitfalls.filter(p => p && p.match).map(p => ({ match: String(p.match).trim(), message: String(p.message || '常見陷阱').trim() })) : [],
+          tags: Array.isArray(raw.tags) ? raw.tags.map(t => String(t).trim()).filter(Boolean) : [],
+          explanation: raw.explanation ? String(raw.explanation).trim() : '',
+          difficulty: [1, 2, 3].includes(Number(raw.difficulty)) ? Number(raw.difficulty) : null,
+          pairGroup: raw.pairGroup ? String(raw.pairGroup).trim() : '',
+          pairOrder: Number.isFinite(Number(raw.pairOrder)) ? Number(raw.pairOrder) : 0,
+          stats: raw.stats && typeof raw.stats === 'object' ? raw.stats : { attempts: 0, bestScore: 0, avgScore: 0 }
+        };
+        if (!q.pairGroup) q.pairGroup = inferPairGroup(q);
+        return q;
+      }
+
+      function loadState() {
+        const def = createDefaultState();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return def;
+          const p = JSON.parse(raw);
+          const mergedSettings = { ...DEFAULT_SETTINGS, ...(p.settings || {}) };
+          return {
+            ...def,
+            ...p,
+            questions: Array.isArray(p.questions) ? p.questions.map(enrichQuestion).filter(Boolean) : [],
+            typos: Object.fromEntries(
+              Object.entries(p.typos || p.typoTracker || {}).map(([k, t]) => [k, {
+                correct: t?.correct || k,
+                wrongForms: t?.wrongForms && typeof t.wrongForms === 'object' ? t.wrongForms : {},
+                totalMistakes: Number(t?.totalMistakes) || 0,
+                correctStreak: Number(t?.correctStreak) || 0,
+                status: t?.status === 'cleared' ? 'cleared' : 'danger',
+                context: t?.context || '',
+                note: t?.note || '',
+                severity: (t?.severity === 'high' || t?.severity === 'mid' || t?.severity === 'low')
+                  ? t.severity
+                  : ((Number(t?.totalMistakes) || 0) >= 3 ? 'high' : (Number(t?.totalMistakes) || 0) >= 2 ? 'mid' : 'low'),
+                lastReviewedAt: typeof t?.lastReviewedAt === 'number' && t.lastReviewedAt > 0 ? t.lastReviewedAt : null,
+                nextReviewAt: typeof t?.nextReviewAt === 'number' && t.nextReviewAt > 0 ? t.nextReviewAt : null,
+                updatedAt: typeof t?.updatedAt === 'number' && t.updatedAt > 0 ? t.updatedAt : Date.now()
+              }])
+            ),
+            usages: Array.isArray(p.usages || p.usageErrors)
+              ? (p.usages || p.usageErrors).map(u => {
+                  const cnt = Number(u.count) || 1;
+                  const ded = Number(u.deduct);
+                  const safeDed = (!Number.isNaN(ded) && ded >= 0 && ded <= 4) ? Math.round(ded * 2) / 2 : 0.5;
+                  const sev = (u.severity === 'high' || u.severity === 'mid' || u.severity === 'low')
+                    ? u.severity
+                    : (safeDed >= 1.0 || cnt >= 3 ? 'high' : safeDed >= 0.5 || cnt >= 2 ? 'mid' : 'low');
+                  return {
+                    id: u.id || uid('ue'),
+                    qId: u.qId || null,
+                    zh: u.zh || '',
+                    unit: u.unit || '',
+                    category: u.category || '其他',
+                    snippet: u.snippet || '',
+                    correction: u.correction || '',
+                    note: u.note || '',
+                    count: cnt,
+                    srs: u.srs || (u.status === 'resolved' ? 'done' : 'hard'),
+                    severity: sev,
+                    deduct: safeDed,
+                    reviewCount: Math.max(0, Number(u.reviewCount) || 0),
+                    lastReviewedAt: typeof u.lastReviewedAt === 'number' && u.lastReviewedAt > 0 ? u.lastReviewedAt : null,
+                    nextReviewAt: typeof u.nextReviewAt === 'number' && u.nextReviewAt > 0 ? u.nextReviewAt : null,
+                    updatedAt: typeof u.updatedAt === 'number' && u.updatedAt > 0 ? u.updatedAt : Date.now()
+                  };
+                })
+              : [],
+            history: Array.isArray(p.history) ? p.history : [],
+            aiQueue: Array.isArray(p.aiQueue || p.pendingBatch) ? (p.aiQueue || p.pendingBatch) : [],
+            aiLogs: Array.isArray(p.aiLogs || p.aiHistory) ? (p.aiLogs || p.aiHistory) : [],
+            aiFingerprints: p.aiFingerprints && typeof p.aiFingerprints === 'object' ? p.aiFingerprints : {},
+            drafts: p.drafts && typeof p.drafts === 'object' ? p.drafts : {},
+            activityDays: p.activityDays || p.dailyStats || {},
+            shuffleBag: p.shuffleBag && Array.isArray(p.shuffleBag.queue) ? p.shuffleBag : { key: '', queue: [], index: 0 },
+            settings: mergedSettings,
+            backupMeta: { ...def.backupMeta, ...(p.backupMeta || {}) }
+          };
+        } catch (e) {
+          return def;
+        }
+      }
+
+      let state = loadState();
+      let saveTimer = null, dirty = false;
+
+      function commitSave() {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        dirty = false;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          const d = new Date();
+          const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          const el = document.getElementById('hdr-save-status');
+          if (el) el.textContent = `已自動存檔 ${t}`;
+          updateBadges();
+        } catch (_) {
+          showToast('本機空間不足或瀏覽器封鎖存檔');
+        }
+      }
+      function scheduleSave(ms = 400) {
+        dirty = true;
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(commitSave, ms);
+      }
+      window.addEventListener('pagehide', () => { if (dirty) commitSave(); });
+
+      /* =================================================================
+         3. Global Runtime State & Helpers
+         ================================================================= */
+      let activeView = 'practice';
+      let currentFilterTag = 'ALL';
+      let activeSlotIdx = 0;       // 0 or 1 for paired mode
+      let currentGroupIds = [];    // [qId] or [qId1, qId2]
+      let hintStage = 0;
+      let revealFullVocab = false;
+      let kbCollapsed = false;
+
+      // Exam Timer
+      let examSeconds = 480;
+      let examTimerId = null;
+      let examRunning = false;
+
+      // Editor Buffers
+      const editors = {
+        slot0: { text: '', caret: 0, shift: false, caps: false, numMode: false, lastShift: 0 },
+        slot1: { text: '', caret: 0, shift: false, caps: false, numMode: false, lastShift: 0 },
+        drill: { text: '', caret: 0, shift: false, caps: false, numMode: false, lastShift: 0 }
+      };
+      let activeEditorKey = 'slot0';
+
+      // Error book UI state
+      let usageCatFilter = 'ALL';
+      let usageSrsFilter = 'all';
+      let typoFilter = 'danger';
+
+      // Drill UI state
+      let drillQueue = [];
+      let drillIdx = 0;
+      let drillShowAnswer = false;
+
+      // Import preview cache
+      let aiPreviewItems = [];
+      let bankImportCache = null;
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg; el.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function speakText(text) {
+        if (!text || typeof window.speechSynthesis === 'undefined') {
+          showToast('此裝置不支援離線語音朗讀');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'en-US';
+          u.rate = Number(state.settings.speechRate) || 1.0;
+          window.speechSynthesis.speak(u);
+        } catch (_) {
+          showToast('無法播放語音');
+        }
+      }
+
+      function copyText(text, msg = '已複製到剪貼簿') {
+        const fallback = () => openModal('請手動複製', `<textarea class="textarea" style="min-height:200px;" readonly>${escHtml(text)}</textarea>`);
+        const exec = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { if (document.execCommand('copy')) { showToast(msg); return; } }
+          catch (_) {}
+          finally { document.body.removeChild(ta); }
+          fallback();
+        };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(exec);
+        else exec();
+      }
+
+      /* Audio & Haptic */
+      let audioCtx = null;
+      function playTapSound() {
+        if (!state.settings.kbSound) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = 'triangle'; o.frequency.setValueAtTime(540, now); o.frequency.exponentialRampToValueAtTime(160, now + 0.008);
+          g.gain.setValueAtTime(0.05, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.009);
+          o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + 0.01);
+        } catch (_) {}
+      }
+      function haptic() { try { if (state.settings.kbHaptic && navigator.vibrate) navigator.vibrate(10); } catch (_) {} }
+
+      /* Tag & Difficulty Badge Renderers */
+      function renderTagBadges(q, includePair = false) {
+        const lv = calcDifficulty(q);
+        const lvTxt = lv === 3 ? 'L3 挑戰' : lv === 2 ? 'L2 進階' : 'L1 基礎';
+        const out = [`<span class="badge badge-l${lv}">${lvTxt}</span>`];
+        if (includePair && q.pairGroup) out.push(`<span class="badge badge-pair">${escHtml(q.pairGroup)}</span>`);
+        const tags = Array.isArray(q.tags) ? q.tags : [];
+        tags.filter(isExamTag).forEach(t => out.push(`<span class="badge badge-exam">★ ${escHtml(t)}</span>`));
+        tags.filter(t => !isExamTag(t) && isGrammarTag(t)).forEach(t => out.push(`<span class="badge badge-grammar">${escHtml(t)}</span>`));
+        tags.filter(t => !isExamTag(t) && !isGrammarTag(t)).forEach(t => out.push(`<span class="badge badge-topic">${escHtml(t)}</span>`));
+        return out.join('');
+      }
+      function getPosBadgeClass(pos) {
+        const p = String(pos || '').toLowerCase();
+        if (p.includes('phr')) return 'pos-phr';
+        if (p.startsWith('v')) return 'pos-v';
+        if (p.startsWith('n')) return 'pos-n';
+        if (p.startsWith('adj')) return 'pos-adj';
+        if (p.startsWith('adv')) return 'pos-adv';
+        return 'pos-other';
+      }
+
+      /* =================================================================
+         4. Shuffle Bag & Sequence Modes (Upgrade #4)
+         ================================================================= */
+      function getFilteredQuestions() {
+        return state.questions.filter(q => {
+          if (currentFilterTag === 'ALL') return true;
+          if (currentFilterTag === 'L1') return calcDifficulty(q) === 1;
+          if (currentFilterTag === 'L2') return calcDifficulty(q) === 2;
+          if (currentFilterTag === 'L3') return calcDifficulty(q) === 3;
+          if (currentFilterTag === 'EXAM') return (q.tags || []).some(isExamTag);
+          if (currentFilterTag === 'WEAK') return (q.stats?.attempts || 0) > 0 && (q.stats?.bestScore || 0) < 3.0;
+          return (q.tags || []).includes(currentFilterTag);
+        });
+      }
+
+      function shuffleArr(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      function buildShuffleQueue(forceReset = false) {
+        const pool = getFilteredQuestions();
+        const mode = state.settings.seqMode || 'shuffle';
+        const key = `${currentFilterTag}|${mode}|${pool.map(q => q.id).sort().join(',')}`;
+
+        if (!forceReset && state.shuffleBag.key === key && state.shuffleBag.queue.length > 0) {
+          return;
+        }
+        let orderedIds = [];
+        if (mode === 'original') {
+          orderedIds = pool.map(q => q.id);
+        } else if (mode === 'difficulty') {
+          orderedIds = [...pool].sort((a, b) => calcDifficulty(a) - calcDifficulty(b)).map(q => q.id);
+        } else if (mode === 'group_shuffle') {
+          const groups = new Map();
+          pool.forEach(q => {
+            const g = q.pairGroup || q.id;
+            if (!groups.has(g)) groups.set(g, []);
+            groups.get(g).push(q.id);
+          });
+          shuffleArr(Array.from(groups.keys())).forEach(k => orderedIds.push(...groups.get(k)));
+        } else if (mode === 'weighted') {
+          const weighted = [];
+          pool.forEach(q => {
+            const best = q.stats?.attempts ? (q.stats.bestScore ?? 4) : 2.5;
+            const w = best < 2 ? 4 : best < 3 ? 3 : best < 3.5 ? 2 : 1;
+            for (let k = 0; k < w; k++) weighted.push(q.id);
+          });
+          const seen = new Set();
+          shuffleArr(weighted).forEach(id => { if (!seen.has(id)) { seen.add(id); orderedIds.push(id); } });
+        } else {
+          orderedIds = shuffleArr(pool.map(q => q.id));
+        }
+        state.shuffleBag = { key, queue: orderedIds, index: 0 };
+        scheduleSave(200);
+      }
+
+      function resolveCurrentGroup() {
+        const bag = state.shuffleBag;
+        if (!bag.queue.length) { currentGroupIds = []; return; }
+        const id = bag.queue[Math.min(bag.index, bag.queue.length - 1)];
+        const q = state.questions.find(x => x.id === id);
+        if (!q) { currentGroupIds = []; return; }
+        const pmode = state.settings.practiceMode;
+        if ((pmode === 'pair' || pmode === 'exam') && q.pairGroup) {
+          const mates = state.questions.filter(x => x.pairGroup === q.pairGroup).map(x => x.id);
+          currentGroupIds = mates.slice(0, 2);
+        } else {
+          currentGroupIds = [q.id];
+        }
+      }
+
+      /* =================================================================
+         5. Mode A Virtual Keyboard Engine (Phone + Tablet Dual-Breakpoint)
+         ================================================================= */
+      const bubbleEl = document.getElementById('key-bubble');
+      function showBubble(btn, txt) {
+        if (!state.settings.kbBubble || !txt || txt === 'Space') return;
+        const r = btn.getBoundingClientRect();
+        bubbleEl.textContent = txt;
+        bubbleEl.style.transform = `translate3d(${Math.round(r.left + r.width / 2 - 28)}px, ${Math.round(r.top - 68)}px, 0)`;
+        bubbleEl.classList.add('show');
+      }
+      function hideBubble() { bubbleEl.classList.remove('show'); }
+
+      function makeKeyBtn(k) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `key-btn ${k.cls || ''}`;
+        b.textContent = k.label;
+        if (k.act) b.dataset.act = k.act;
+        else b.dataset.val = k.val;
+        return b;
+      }
+
+      function renderKeyboard(containerId, targetKey) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const st = editors[targetKey];
+        const s = state.settings;
+        const upper = st.shift || st.caps;
+        const mc = c => upper ? c.toUpperCase() : c;
+        const isTabletSplit = containerId === 'practice-kb-body' && window.innerWidth >= 768 && s.kbLayout === 'split';
+        const frag = document.createDocumentFragment();
+
+        if (isTabletSplit && !st.numMode) {
+          // Split Thumb Keyboard for Tablet
+          const pairs = [
+            ['qwert'.split(''), ['◀','▶'], 'yuiop'.split('')],
+            ['asdfg'.split(''), [',','.'], 'hjkl'.split('')],
+            ['zxcvb'.split(''), ['⌫'], 'nm'.split('')]
+          ];
+          pairs.forEach(([L, mid, R], rIdx) => {
+            const row = document.createElement('div');
+            row.className = 'kb-split-row';
+            const lh = document.createElement('div'); lh.className = 'kb-half';
+            if (rIdx === 2) lh.appendChild(makeKeyBtn({ label: st.caps ? '⇪' : '⇧', act: 'shift', cls: `fn ${upper ? 'active-mod' : ''} ${st.caps ? 'caps-lock' : ''}` }));
+            L.forEach(c => lh.appendChild(makeKeyBtn({ label: mc(c), val: mc(c) })));
+            const br = document.createElement('div'); br.className = 'kb-bridge';
+            mid.forEach(m => {
+              if (m === '◀') br.appendChild(makeKeyBtn({ label: '◀', act: 'left', cls: 'fn' }));
+              else if (m === '▶') br.appendChild(makeKeyBtn({ label: '▶', act: 'right', cls: 'fn' }));
+              else if (m === '⌫') br.appendChild(makeKeyBtn({ label: '⌫', act: 'backspace', cls: 'fn' }));
+              else br.appendChild(makeKeyBtn({ label: m, val: m, cls: 'punct-big' }));
+            });
+            const rh = document.createElement('div'); rh.className = 'kb-half';
+            R.forEach(c => rh.appendChild(makeKeyBtn({ label: mc(c), val: mc(c) })));
+            if (rIdx === 2) rh.appendChild(makeKeyBtn({ label: '↵', act: 'newline', cls: 'enter-key' }));
+            row.append(lh, br, rh);
+            frag.appendChild(row);
+          });
+          const bot = document.createElement('div'); bot.className = 'kb-split-row';
+          const lb = document.createElement('div'); lb.className = 'kb-half';
+          lb.appendChild(makeKeyBtn({ label: '123', act: 'num', cls: 'fn' }));
+          lb.appendChild(makeKeyBtn({ label: 'Space', val: ' ', cls: 'space' }));
+          const mb = document.createElement('div'); mb.className = 'kb-bridge';
+          mb.appendChild(makeKeyBtn({ label: "'", val: "'", cls: 'punct-big' }));
+          mb.appendChild(makeKeyBtn({ label: '?', val: '?', cls: 'punct-big' }));
+          const rb = document.createElement('div'); rb.className = 'kb-half';
+          rb.appendChild(makeKeyBtn({ label: 'Space', val: ' ', cls: 'space' }));
+          rb.appendChild(makeKeyBtn({ label: '批改', act: 'enter', cls: 'enter-key' }));
+          bot.append(lb, mb, rb);
+          frag.appendChild(bot);
+        } else {
+          // Standard / Wide / One-hand QWERTY
+          const rows = [];
+          if (s.kbPunct && containerId === 'practice-kb-body' && !st.numMode) {
+            rows.push({ cls: 'kb-row', keys: [',', '.', "'", ';', '-', '?', '!'].map(p => ({ label: p, val: p, cls: 'punct' })) });
+          }
+          if (st.numMode) {
+            rows.push({ cls: 'kb-row', keys: '1234567890'.split('').map(c => ({ label: c, val: c })) });
+            rows.push({ cls: 'kb-row', keys: [';', ':', '-', "'", '"', '?', '!', '(', ')', '/'].map(c => ({ label: c, val: c })) });
+            rows.push({ cls: 'kb-row', keys: [{ label: '&', val: '&', cls: 'fn' }, ...[',','.','+','=','%'].map(c => ({ label: c, val: c })), { label: '⌫', act: 'backspace', cls: 'fn' }] });
+            rows.push({ cls: 'kb-row', keys: [{ label: 'ABC', act: 'num', cls: 'fn' }, { label: 'Space', val: ' ', cls: 'space' }, { label: '↵', act: 'newline', cls: 'enter-key' }] });
+          } else {
+            rows.push({ cls: 'kb-row', keys: 'qwertyuiop'.split('').map(c => ({ label: mc(c), val: mc(c) })) });
+            rows.push({ cls: 'kb-row row-mid', keys: 'asdfghjkl'.split('').map(c => ({ label: mc(c), val: mc(c) })) });
+            rows.push({
+              cls: 'kb-row',
+              keys: [
+                { label: st.caps ? '⇪' : '⇧', act: 'shift', cls: `fn ${upper ? 'active-mod' : ''} ${st.caps ? 'caps-lock' : ''}` },
+                ...'zxcvbnm'.split('').map(c => ({ label: mc(c), val: mc(c) })),
+                { label: '⌫', act: 'backspace', cls: 'fn' }
+              ]
+            });
+            rows.push({
+              cls: 'kb-row',
+              keys: [
+                { label: '123', act: 'num', cls: 'fn' },
+                { label: ',', val: ',', cls: 'punct-big' },
+                { label: 'Space', val: ' ', cls: 'space' },
+                { label: '.', val: '.', cls: 'punct-big' },
+                { label: targetKey === 'drill' ? '檢查' : '↵', act: targetKey === 'drill' ? 'enter' : 'newline', cls: 'enter-key' }
+              ]
+            });
+          }
+          rows.forEach(r => {
+            const el = document.createElement('div'); el.className = r.cls;
+            r.keys.forEach(k => el.appendChild(makeKeyBtn(k)));
+            frag.appendChild(el);
+          });
+        }
+        container.innerHTML = '';
+        container.appendChild(frag);
+      }
+
+      // Hit-Zone Forgiveness (nearest key center inside same row)
+      function findNearestKey(container, x, y) {
+        const direct = document.elementFromPoint(x, y);
+        if (direct?.classList?.contains('key-btn') && container.contains(direct)) return direct;
+        let bestRow = null, bestDy = Infinity;
+        container.querySelectorAll('.kb-row, .kb-split-row').forEach(r => {
+          const rect = r.getBoundingClientRect();
+          const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+          if (dy < bestDy) { bestDy = dy; bestRow = r; }
+        });
+        if (!bestRow || bestDy > 28) return null;
+        let bestBtn = null, bestDx = Infinity;
+        bestRow.querySelectorAll('.key-btn').forEach(b => {
+          const rect = b.getBoundingClientRect();
+          const dx = Math.abs(x - (rect.left + rect.width / 2));
+          if (dx < bestDx) { bestDx = dx; bestBtn = b; }
+        });
+        return bestBtn;
+      }
+
+      function attachKbEvents(containerId, getTargetFn) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        let activeBtn = null, repT = null, repI = null;
+        const stop = () => {
+          if (repT) { clearTimeout(repT); repT = null; }
+          if (repI) { clearInterval(repI); repI = null; }
+          if (activeBtn) { activeBtn.classList.remove('is-pressed'); activeBtn = null; }
+          hideBubble();
+        };
+        container.addEventListener('pointerdown', ev => {
+          ev.preventDefault();
+          const btn = findNearestKey(container, ev.clientX, ev.clientY);
+          if (!btn) return;
+          stop();
+          activeBtn = btn; btn.classList.add('is-pressed');
+          haptic(); playTapSound();
+          const tKey = getTargetFn();
+          const act = btn.dataset.act, val = btn.dataset.val;
+          if (val !== undefined) {
+            if (val !== ' ') showBubble(btn, val);
+            insertChar(tKey, val, containerId);
+          } else if (act === 'backspace') {
+            execKeyAction(tKey, 'backspace', containerId);
+            repT = setTimeout(() => { repI = setInterval(() => execKeyAction(tKey, 'backspace', containerId), 45); }, 320);
+          } else if (act) execKeyAction(tKey, act, containerId);
+        }, { passive: false });
+        container.addEventListener('pointerup', stop);
+        container.addEventListener('pointercancel', stop);
+        container.addEventListener('pointerleave', stop);
+        window.addEventListener('blur', stop);
+      }
+
+      function insertChar(targetKey, str, kbId) {
+        const st = editors[targetKey];
+        st.text = st.text.slice(0, st.caret) + str + st.text.slice(st.caret);
+        st.caret += str.length;
+        updateEditorDOM(targetKey);
+        if (st.shift && !st.caps && /^[A-Za-z]$/.test(str)) {
+          st.shift = false;
+          renderKeyboard(kbId || (targetKey === 'drill' ? 'drill-kb-body' : 'practice-kb-body'), targetKey);
+        }
+        if (targetKey !== 'drill') {
+          const qId = currentGroupIds[targetKey === 'slot1' ? 1 : 0];
+          if (qId) { state.drafts[qId] = st.text; scheduleSave(400); }
+        }
+      }
+
+      function execKeyAction(targetKey, act, kbId) {
+        const st = editors[targetKey];
+        const useKbId = kbId || (targetKey === 'drill' ? 'drill-kb-body' : 'practice-kb-body');
+        if (act === 'shift') {
+          const now = Date.now();
+          if (st.caps) { st.caps = false; st.shift = false; }
+          else if (now - st.lastShift < 360) { st.caps = true; st.shift = false; }
+          else st.shift = !st.shift;
+          st.lastShift = now;
+          renderKeyboard(useKbId, targetKey);
+          return;
+        }
+        if (act === 'num') { st.numMode = !st.numMode; renderKeyboard(useKbId, targetKey); return; }
+        if (act === 'backspace') {
+          if (st.caret > 0) {
+            st.text = st.text.slice(0, st.caret - 1) + st.text.slice(st.caret);
+            st.caret--;
+            updateEditorDOM(targetKey);
+            if (targetKey !== 'drill') {
+              const qId = currentGroupIds[targetKey === 'slot1' ? 1 : 0];
+              if (qId) { state.drafts[qId] = st.text; scheduleSave(400); }
+            }
+          }
+          return;
+        }
+        if (act === 'left') { st.caret = Math.max(0, st.caret - 1); updateEditorDOM(targetKey); return; }
+        if (act === 'right') { st.caret = Math.min(st.text.length, st.caret + 1); updateEditorDOM(targetKey); return; }
+        if (act === 'newline') { insertChar(targetKey, '\n', useKbId); return; }
+        if (act === 'enter') {
+          if (targetKey === 'drill') checkDrillWord();
+          else gradeCurrentGroup();
+        }
+      }
+
+      function updateEditorDOM(targetKey) {
+        const el = document.getElementById(targetKey === 'drill' ? 'drill-editor' : `custom-editor-${targetKey}`);
+        if (!el) return;
+        const st = editors[targetKey];
+        const focused = activeEditorKey === targetKey;
+        const wrap = el.closest('.slot-wrap');
+        if (wrap) wrap.classList.toggle('active-slot', focused);
+
+        if (!el._parts) {
+          el.innerHTML = '';
+          const nB = document.createTextNode('');
+          const c = document.createElement('span'); c.className = 'caret';
+          const nA = document.createTextNode('');
+          const ph = document.createElement('span'); ph.className = 'placeholder';
+          el.append(nB, c, nA, ph);
+          el._parts = { nB, c, nA, ph };
+        }
+        el._parts.nB.textContent = st.text.slice(0, st.caret);
+        el._parts.nA.textContent = st.text.slice(st.caret);
+        el._parts.c.className = focused ? 'caret' : 'caret idle';
+        el._parts.ph.textContent = st.text.length ? '' : (targetKey === 'drill' ? '使用下方鍵盤拼出單字' : '點此作答（已隔離系統自動選字）…');
+      }
+
+      // Dynamic Viewport Lift via ResizeObserver
+      function syncKeyboardLift() {
+        const dock = document.getElementById('practice-kb-dock');
+        const h = dock && !dock.classList.contains('hidden') ? dock.offsetHeight : 0;
+        document.documentElement.style.setProperty('--kb-pad-bottom', `${h + 10}px`);
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(syncKeyboardLift).observe(document.getElementById('practice-kb-dock'));
+      }
+
+      // Physical Hardware Keyboard Detection
+      document.addEventListener('keydown', ev => {
+        const tag = ev.target?.tagName?.toLowerCase() || '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (document.getElementById('modal-backdrop').classList.contains('open')) return;
+        const isDrill = document.getElementById('drill-overlay').classList.contains('open');
+        const targetKey = isDrill ? 'drill' : activeEditorKey;
+        if (!isDrill && (activeView !== 'practice' || !state.questions.length || state.settings.useNativeKeyboard)) return;
+
+        // Show subtle floating pill to collapse virtual keyboard
+        if (!isDrill && !kbCollapsed && ev.key.length === 1) {
+          document.getElementById('hw-kb-pill').classList.add('show');
+        }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); execKeyAction(targetKey, 'enter'); return; }
+        if (ev.key === 'Tab' && !isDrill) { ev.preventDefault(); revealNextHint(); return; }
+        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (ev.key === 'Backspace') { ev.preventDefault(); execKeyAction(targetKey, 'backspace'); }
+        else if (ev.key === 'ArrowLeft') { ev.preventDefault(); execKeyAction(targetKey, 'left'); }
+        else if (ev.key === 'ArrowRight') { ev.preventDefault(); execKeyAction(targetKey, 'right'); }
+        else if (ev.key === 'Enter') { ev.preventDefault(); execKeyAction(targetKey, isDrill ? 'enter' : 'newline'); }
+        else if (ev.key.length === 1) { ev.preventDefault(); insertChar(targetKey, ev.key); }
+      });
+
+      /* =================================================================
+         6. Offline Diff Grader with US/UK & Hyphen Tolerance
+         ================================================================= */
+      function normalizeWordForCompare(w) {
+        const l = String(w || '').toLowerCase();
+        return SPELLING_MAP.get(l) || l;
+      }
+      function normalizeHyphens(s) {
+        let out = String(s || '');
+        HYPHEN_COMPOUNDS.forEach(comp => {
+          const spaced = comp.replace(/-/g, ' ');
+          out = out.replace(new RegExp(spaced, 'gi'), comp);
+        });
+        return out;
+      }
+      function tokenize(str) {
+        const clean = normalizeHyphens(String(str || '').trim()).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+        return clean.match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*|[.,;:!?'"()]/g) || [];
+      }
+      function isPunct(t) { return /^[.,;:!?'"()]$/.test(t); }
+      function levenshtein(a, b) {
+        const m = a.length, n = b.length;
+        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+        for (let i = 0; i <= m; i++) dp[i][0] = i;
+        for (let j = 0; j <= n; j++) dp[0][j] = j;
+        for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return dp[m][n];
+      }
+      function alignTokens(uToks, rToks) {
+        const m = uToks.length, n = rToks.length;
+        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+        for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+          if (normalizeWordForCompare(uToks[i - 1]) === normalizeWordForCompare(rToks[j - 1])) dp[i][j] = dp[i - 1][j - 1] + 1;
+          else dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+        const ops = []; let i = m, j = n;
+        while (i > 0 || j > 0) {
+          if (i > 0 && j > 0 && normalizeWordForCompare(uToks[i - 1]) === normalizeWordForCompare(rToks[j - 1])) {
+            ops.push({ type: 'match', u: uToks[i - 1], r: rToks[j - 1] }); i--; j--;
+          } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+            ops.push({ type: 'miss', r: rToks[j - 1] }); j--;
+          } else { ops.push({ type: 'extra', u: uToks[i - 1] }); i--; }
+        }
+        return { ops: ops.reverse(), score: dp[m][n] };
+      }
+
+      function gradeSentence(userRaw, q) {
+        const userText = String(userRaw || '').trim();
+        const refs = [q.answer, ...(q.altAnswers || [])].filter(Boolean);
+        const uToks = tokenize(userText);
+        let bestRef = refs[0] || '', bestAlign = { ops: [], score: -1 };
+        refs.forEach(ref => {
+          const al = alignTokens(uToks, tokenize(ref));
+          const ratio = al.score / Math.max(1, tokenize(ref).length);
+          const bestRatio = bestAlign.score / Math.max(1, tokenize(bestRef).length);
+          if (bestAlign.score < 0 || ratio > bestRatio) { bestAlign = al; bestRef = ref; }
+        });
+
+        const merged = [];
+        for (let k = 0; k < bestAlign.ops.length; k++) {
+          const c = bestAlign.ops[k], nxt = bestAlign.ops[k + 1];
+          if (nxt && ((c.type === 'extra' && nxt.type === 'miss') || (c.type === 'miss' && nxt.type === 'extra'))) {
+            const u = c.type === 'extra' ? c.u : nxt.u;
+            const r = c.type === 'miss' ? c.r : nxt.r;
+            if (!isPunct(u) && !isPunct(r)) {
+              const nu = normalizeWordForCompare(u), nr = normalizeWordForCompare(r);
+              if (nu === nr) { merged.push({ type: 'match', u, r }); k++; continue; }
+              const dist = levenshtein(nu, nr), sim = 1 - dist / Math.max(nu.length, nr.length);
+              if ((nr.length >= 3 && dist <= 2 && sim >= 0.5) || sim >= 0.65) {
+                merged.push({ type: 'typo', u, r }); k++; continue;
+              }
+            }
+          }
+          merged.push(c);
+        }
+
+        const typos = [], caseErrors = [], missWords = [], pitfallsHit = [];
+        merged.forEach(op => {
+          if (op.type === 'match' && !isPunct(op.u)) {
+            if (normalizeWordForCompare(op.u) === normalizeWordForCompare(op.r) && op.u.toLowerCase() === op.r.toLowerCase() && op.u !== op.r) {
+              caseErrors.push({ u: op.u, r: op.r });
+            }
+          } else if (op.type === 'typo') typos.push({ u: op.u, r: op.r });
+          else if (op.type === 'miss' && !isPunct(op.r)) missWords.push(op.r);
+        });
+
+        const lowerUser = userText.toLowerCase();
+        const missKws = (q.keywords || []).filter(kw => {
+          const l = kw.en.toLowerCase();
+          return !lowerUser.includes(l) && !typos.some(t => t.r.toLowerCase() === l);
+        });
+        (q.pitfalls || []).forEach(pf => {
+          try { if (new RegExp(pf.match, 'i').test(userText)) pitfallsHit.push(pf); }
+          catch (_) { if (lowerUser.includes(pf.match.toLowerCase())) pitfallsHit.push(pf); }
+        });
+        const punctMiss = userText.length > 0 && !/[.!?]$/.test(userText);
+
+        let pen = typos.length + pitfallsHit.length + (missKws.length > 0 ? missKws.length : Math.min(3, missWords.length));
+        if (state.settings.strictPunct) pen += caseErrors.length + (punctMiss ? 1 : 0);
+        const score = userText.length ? Math.max(0, Number((4 - pen * 0.5).toFixed(1))) : 0;
+
+        return { userText, bestRef, ops: merged, typos, caseErrors, missKws, missWords, pitfallsHit, punctMiss, score };
+      }
+
+      /* =================================================================
+         7. Data Mutators (Typos & Usages)
+         ================================================================= */
+      function recordTypo(wrong, correct, context = '', note = '') {
+        if (!correct) return;
+        const k = String(correct).trim().toLowerCase();
+        const now = Date.now();
+        const ex = state.typos[k] || {
+          correct: String(correct).trim(),
+          wrongForms: {},
+          totalMistakes: 0,
+          correctStreak: 0,
+          status: 'danger',
+          context: '',
+          note: '',
+          severity: 'low',
+          lastReviewedAt: null,
+          nextReviewAt: now,
+          updatedAt: now
+        };
+        ex.totalMistakes += 1; ex.correctStreak = 0; ex.status = 'danger';
+        ex.severity = ex.totalMistakes >= 3 ? 'high' : ex.totalMistakes >= 2 ? 'mid' : 'low';
+        if (wrong) ex.wrongForms[wrong] = (ex.wrongForms[wrong] || 0) + 1;
+        if (context && !ex.context) ex.context = context;
+        if (note && !ex.note) ex.note = note;
+        ex.nextReviewAt = now;
+        ex.updatedAt = now;
+        state.typos[k] = ex;
+      }
+      function recordUsage({ qId, zh, unit, category, snippet, correction, note = '', severity, deduct, lastReviewedAt = null, nextReviewAt = null }) {
+        if (!correction) return;
+        const now = Date.now();
+        const safeDed = (deduct !== undefined && !Number.isNaN(Number(deduct))) ? Math.max(0, Math.min(4, Math.round(Number(deduct) * 2) / 2)) : 0.5;
+        const ex = state.usages.find(u => u.zh === zh && u.correction === correction && u.category === category);
+        if (ex) {
+          ex.count = (Number(ex.count) || 1) + 1;
+          ex.srs = 'hard';
+          if (note && !ex.note) ex.note = note;
+          if (deduct !== undefined && !Number.isNaN(Number(deduct))) ex.deduct = safeDed;
+          if (severity === 'high' || severity === 'mid' || severity === 'low') ex.severity = severity;
+          else if (ex.count >= 3) ex.severity = 'high';
+          else if (ex.count >= 2 && ex.severity === 'low') ex.severity = 'mid';
+          ex.nextReviewAt = now;
+          ex.updatedAt = now;
+        } else {
+          const sev = (severity === 'high' || severity === 'mid' || severity === 'low')
+            ? severity
+            : (safeDed >= 1.0 ? 'high' : 'mid');
+          state.usages.unshift({
+            id: uid('ue'),
+            qId: qId || null,
+            zh: zh || '',
+            unit: unit || '',
+            category: category || '其他',
+            snippet: snippet || '',
+            correction,
+            note,
+            count: 1,
+            srs: 'hard',
+            severity: sev,
+            deduct: safeDed,
+            reviewCount: 0,
+            lastReviewedAt: lastReviewedAt || null,
+            nextReviewAt: nextReviewAt || now,
+            updatedAt: now
+          });
+        }
+      }
+
+      /* =================================================================
+         8. Render Practice Room
+         ================================================================= */
+      function applySettingsToDOM() {
+        const s = state.settings;
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-kb-size', KB_SIZES.includes(s.kbSize) ? s.kbSize : 'large');
+        const shell = document.getElementById('practice-kb-shell');
+        if (shell) shell.setAttribute('data-kb-layout', s.kbLayout || 'wide');
+        document.getElementById('meta-theme-color').setAttribute('content', s.theme === 'dark' ? '#17191C' : '#F7F3EA');
+
+        document.getElementById('tb-size-btn').textContent = KB_SIZE_LABELS[s.kbSize] || '加大';
+        document.getElementById('tb-layout-btn').textContent = KB_LAYOUT_LABELS[s.kbLayout] || '寬大';
+        document.getElementById('tb-punct-btn').classList.toggle('is-on', !!s.kbPunct);
+
+        // Sync settings inputs
+        const sv = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+        const sc = (id, v) => { const e = document.getElementById(id); if (e) e.checked = !!v; };
+        sv('set-theme', s.theme); sv('set-kb-size', s.kbSize); sv('set-kb-layout', s.kbLayout);
+        sv('set-speech-rate', String(s.speechRate)); sv('set-daily-goal', s.dailyGoal);
+        sc('set-strict-punct', s.strictPunct); sc('set-use-native', s.useNativeKeyboard);
+        sc('set-kb-bubble', s.kbBubble); sc('set-kb-haptic', s.kbHaptic); sc('set-kb-sound', s.kbSound);
+        sc('chk-auto-next-batch', s.autoNextOnBatch);
+        sv('seq-mode-select', s.seqMode);
+
+        renderKeyboard('practice-kb-body', activeEditorKey === 'slot1' ? 'slot1' : 'slot0');
+        renderKeyboard('drill-kb-body', 'drill');
+        updateKbVisibility();
+        updateBadges();
+      }
+
+      function updateKbVisibility() {
+        const show = activeView === 'practice' && state.questions.length > 0 && !state.settings.useNativeKeyboard;
+        document.getElementById('practice-kb-dock').classList.toggle('hidden', !show);
+        setTimeout(syncKeyboardLift, 20);
+      }
+
+      function updateBadges() {
+        document.getElementById('hdr-batch-count').textContent = state.aiQueue.length;
+        document.getElementById('nav-count-batch').textContent = state.aiQueue.length;
+        document.getElementById('nav-count-q').textContent = state.questions.length;
+        document.getElementById('nav-count-bank').textContent = state.questions.length;
+        const errN = Object.values(state.typos).filter(t => t.status !== 'cleared').length + state.usages.filter(u => u.srs !== 'done').length;
+        document.getElementById('nav-count-err').textContent = errN;
+
+        const overdue = (() => {
+          const totalErr = Object.values(state.typos).reduce((s, t) => s + (t.totalMistakes || 0), 0) + state.usages.length;
+          if (!state.questions.length && !totalErr) return false;
+          if (!state.backupMeta.lastBackupAt) return totalErr >= 10;
+          return (Date.now() - state.backupMeta.lastBackupAt) / 86400000 > 3 || (totalErr - (state.backupMeta.errorCountAtLastBackup || 0)) >= 10;
+        })();
+        document.getElementById('menu-backup-dot').style.display = overdue ? 'block' : 'none';
+        document.getElementById('drawer-backup-dot').style.display = overdue ? 'block' : 'none';
+        const bBadge = document.getElementById('backup-remind-badge');
+        if (bBadge) bBadge.style.display = overdue ? 'inline-flex' : 'none';
+      }
+
+      function renderPracticeView() {
+        const empty = document.getElementById('practice-empty');
+        const ws = document.getElementById('practice-workspace');
+        if (!state.questions.length) {
+          empty.style.display = 'block'; ws.style.display = 'none';
+          updateKbVisibility(); return;
+        }
+        empty.style.display = 'none'; ws.style.display = 'flex';
+        updateKbVisibility();
+
+        // 7-day heatmap
+        const hm = document.getElementById('heatmap-7d');
+        hm.innerHTML = '';
+        for (let i = 6; i >= 0; i--) {
+          const k = todayKey(-i), c = state.activityDays[k] || 0;
+          const d = document.createElement('div');
+          d.className = `hm-cell ${c >= 6 ? 'lv3' : c >= 3 ? 'lv2' : c >= 1 ? 'lv1' : ''}`;
+          d.title = `${k}：${c} 題`;
+          hm.appendChild(d);
+        }
+        document.getElementById('daily-goal-label').textContent = `今日 ${state.activityDays[todayKey()] || 0} / ${state.settings.dailyGoal} 題`;
+
+        // Practice mode pills
+        document.querySelectorAll('.mode-btn[data-pmode]').forEach(b => b.classList.toggle('active', b.dataset.pmode === state.settings.practiceMode));
+        document.getElementById('exam-banner').style.display = state.settings.practiceMode === 'exam' ? 'flex' : 'none';
+
+        // Filter chips
+        const tags = Array.from(new Set(state.questions.flatMap(q => q.tags || [])));
+        const chips = [
+          { k: 'ALL', l: '全部' }, { k: 'L1', l: 'L1' }, { k: 'L2', l: 'L2' }, { k: 'L3', l: 'L3' },
+          { k: 'EXAM', l: '歷屆學測' }, { k: 'WEAK', l: '待加強' },
+          ...tags.map(t => ({ k: t, l: t }))
+        ];
+        const fRow = document.getElementById('practice-filter-row');
+        fRow.innerHTML = chips.map(c => `<button class="chip ${currentFilterTag === c.k ? 'active' : ''}" data-ptag="${escHtml(c.k)}">${escHtml(c.l)}</button>`).join('');
+        fRow.querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
+          currentFilterTag = ch.dataset.ptag;
+          buildShuffleQueue(true);
+          resolveCurrentGroup();
+          loadQuestionSlots(true);
+          renderPracticeView();
+        }));
+
+        buildShuffleQueue(false);
+        const bag = state.shuffleBag;
+        const pct = bag.queue.length ? Math.round(((bag.index + 1) / bag.queue.length) * 100) : 0;
+        document.getElementById('round-progress-label').textContent = `本輪 ${Math.min(bag.index + 1, bag.queue.length)} / ${bag.queue.length} 題`;
+        document.getElementById('round-progress-fill').style.width = `${pct}%`;
+
+        resolveCurrentGroup();
+        loadQuestionSlots(false);
+      }
+
+      function loadQuestionSlots(resetHints = true) {
+        const slotsWrap = document.getElementById('question-slots');
+        const qs = currentGroupIds.map(id => state.questions.find(x => x.id === id)).filter(Boolean);
+        if (!qs.length) { slotsWrap.innerHTML = '<div class="muted">此篩選條件目前沒有題目。</div>'; return; }
+
+        slotsWrap.innerHTML = qs.map((q, idx) => {
+          const slotKey = `slot${idx}`;
+          const draft = state.drafts[q.id] || '';
+          editors[slotKey].text = draft;
+          editors[slotKey].caret = draft.length;
+          const isQueued = state.aiQueue.some(b => b.id === q.id);
+          return `
+            <div class="slot-wrap ${idx === activeSlotIdx ? 'active-slot' : ''}" data-slot="${slotKey}">
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;">
+                ${qs.length > 1 ? `<span class="badge badge-pair">第 ${idx + 1} 句</span>` : ''}
+                ${renderTagBadges(q, qs.length > 1)}
+                ${isQueued ? '<span class="badge badge-l2">已在待批籃</span>' : ''}
+              </div>
+              <div class="prompt-zh">${escHtml(q.zh)}</div>
+              ${state.settings.useNativeKeyboard
+                ? `<textarea class="native-input" id="native-editor-${slotKey}" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" placeholder="輸入英文翻譯...">${escHtml(draft)}</textarea>`
+                : `<div class="custom-editor" id="custom-editor-${slotKey}" data-slot-editor="${slotKey}"></div>`}
+            </div>
+          `;
+        }).join('');
+
+        qs.forEach((q, idx) => {
+          const slotKey = `slot${idx}`;
+          if (state.settings.useNativeKeyboard) {
+            const ta = document.getElementById(`native-editor-${slotKey}`);
+            if (ta) ta.addEventListener('input', () => {
+              editors[slotKey].text = ta.value;
+              state.drafts[q.id] = ta.value;
+              scheduleSave(400);
+            });
+          } else {
+            const ed = document.getElementById(`custom-editor-${slotKey}`);
+            updateEditorDOM(slotKey);
+            if (ed) ed.addEventListener('pointerdown', ev => {
+              activeSlotIdx = idx; activeEditorKey = slotKey;
+              document.querySelectorAll('.slot-wrap').forEach(w => w.classList.toggle('active-slot', w.dataset.slot === slotKey));
+              const st = editors[slotKey];
+              if (st.text.length && ed._parts) {
+                let node = null, off = 0;
+                if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(ev.clientX, ev.clientY); if (r) { node = r.startContainer; off = r.startOffset; } }
+                else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(ev.clientX, ev.clientY); if (p) { node = p.offsetNode; off = p.offset; } }
+                if (node === ed._parts.nB) st.caret = off;
+                else if (node === ed._parts.nA) st.caret = st.caret + off;
+                else st.caret = st.text.length;
+              }
+              updateEditorDOM(slotKey);
+            });
+          }
+        });
+
+        if (resetHints) {
+          hintStage = 0; revealFullVocab = false;
+          document.getElementById('hints-container').innerHTML = '';
+          document.getElementById('grade-result-card').style.display = 'none';
+        }
+        const btn = document.getElementById('btn-hint-next');
+        btn.textContent = ['提示 1', '提示 2', '提示 3', '已全開'][Math.min(3, hintStage)];
+        btn.disabled = hintStage >= 3;
+      }
+
+      function revealNextHint() {
+        const qs = currentGroupIds.map(id => state.questions.find(x => x.id === id)).filter(Boolean);
+        if (!qs.length || hintStage >= 3) return;
+        hintStage++;
+        const box = document.getElementById('hints-container');
+        if (hintStage === 1) {
+          const html = qs.map((q, i) => {
+            const kws = q.keywords || [];
+            const vocab = kws.filter(k => !String(k.pos || '').toLowerCase().includes('phr') && !k.en.includes(' '));
+            const phrases = kws.filter(k => String(k.pos || '').toLowerCase().includes('phr') || k.en.includes(' '));
+            const mask = s => revealFullVocab ? s : s.split(/\s+/).map(w => w.length <= 1 ? w : w[0] + '_'.repeat(Math.min(6, w.length - 1))).join(' ');
+            const renderList = arr => arr.map(k => `
+              <div class="hint-item">
+                <span class="pos-badge ${getPosBadgeClass(k.pos)}">${escHtml(k.pos || 'word')}</span>
+                <span class="hint-en">${escHtml(mask(k.en))}</span>
+                <span class="muted">${escHtml(k.zh)}</span>
+                <button class="speaker-btn" data-speak="${escHtml(k.en)}" title="朗讀">🔊</button>
+              </div>`).join('');
+            return `
+              <div style="${i > 0 ? 'margin-top:8px; padding-top:6px; border-top:1px solid var(--border);' : ''}">
+                ${qs.length > 1 ? `<strong>第 ${i + 1} 句</strong>` : ''}
+                ${vocab.length ? `<div class="hint-group-title">單字 (Vocabulary)</div>${renderList(vocab)}` : ''}
+                ${phrases.length ? `<div class="hint-group-title">片語／句型 (Phrases)</div>${renderList(phrases)}` : ''}
+                ${!kws.length ? '<div class="muted">本題無設定關鍵字提示</div>' : ''}
+              </div>`;
+          }).join('');
+          box.insertAdjacentHTML('beforeend', `
+            <div class="hint-box" id="hint-vocab-box">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>提示 1 · 單字與片語</strong>
+                <button class="btn btn-sm" id="btn-toggle-vocab-mask" style="min-height:26px; padding:1px 8px; font-size:0.74rem;">${revealFullVocab ? '只顯示首字母' : '顯示完整拼字'}</button>
+              </div>
+              ${html}
+            </div>`);
+          box.querySelector('#btn-toggle-vocab-mask').addEventListener('click', () => {
+            revealFullVocab = !revealFullVocab;
+            box.querySelector('#hint-vocab-box').remove();
+            hintStage = 0; revealNextHint();
+          });
+        } else if (hintStage === 2) {
+          const html = qs.map((q, i) => `
+            <div style="font-family:var(--font-en); margin-top:4px;">
+              ${qs.length > 1 ? `<strong>${i + 1}. </strong>` : ''}${escHtml(q.hintPattern || '（本題未設定骨架，可繼續看解答）')}
+            </div>`).join('');
+          box.insertAdjacentHTML('beforeend', `<div class="hint-box"><strong>提示 2 · 句型骨架</strong>${html}</div>`);
+        } else if (hintStage === 3) {
+          const html = qs.map((q, i) => `
+            <div style="${i > 0 ? 'margin-top:8px; padding-top:6px; border-top:1px dashed var(--success-border);' : ''}">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <strong style="font-family:var(--font-en);">${escHtml(q.answer)}</strong>
+                <button class="speaker-btn" data-speak="${escHtml(q.answer)}">🔊</button>
+              </div>
+              ${(q.altAnswers || []).length ? `<div class="muted" style="margin-top:3px;">其他寫法：${q.altAnswers.map(escHtml).join(' / ')}</div>` : ''}
+              ${q.explanation ? (q.explanation.startsWith('[待核對]')
+                ? `<div class="ocr-note">${escHtml(q.explanation)}</div>`
+                : `<div class="muted" style="margin-top:3px;">解析：${escHtml(q.explanation)}</div>`) : ''}
+            </div>`).join('');
+          box.insertAdjacentHTML('beforeend', `<div class="hint-box answer-box"><strong>提示 3 · 完整解答與解析</strong>${html}</div>`);
+        }
+        box.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
+        const btn = document.getElementById('btn-hint-next');
+        btn.textContent = ['提示 1', '提示 2', '提示 3', '已全開'][Math.min(3, hintStage)];
+        btn.disabled = hintStage >= 3;
+      }
+
+      function gradeCurrentGroup() {
+        const qs = currentGroupIds.map(id => state.questions.find(x => x.id === id)).filter(Boolean);
+        if (!qs.length) return;
+        const results = [];
+        qs.forEach((q, idx) => {
+          const sk = `slot${idx}`;
+          const txt = state.settings.useNativeKeyboard ? (document.getElementById(`native-editor-${sk}`)?.value || '') : editors[sk].text;
+          const res = gradeSentence(txt, q);
+          results.push({ q, res });
+
+          if (txt.trim()) {
+            q.stats = q.stats || { attempts: 0, bestScore: 0, avgScore: 0 };
+            const n = q.stats.attempts + 1;
+            q.stats.avgScore = Number((((q.stats.avgScore || 0) * q.stats.attempts + res.score) / n).toFixed(2));
+            q.stats.attempts = n;
+            q.stats.bestScore = Math.max(q.stats.bestScore || 0, res.score);
+            state.activityDays[todayKey()] = (state.activityDays[todayKey()] || 0) + 1;
+            res.typos.forEach(t => recordTypo(t.u, t.r, q.zh));
+            const unit = (q.tags || []).find(isUnitTag) || '';
+            res.missKws.forEach(k => recordUsage({ qId: q.id, zh: q.zh, unit, category: '漏字', snippet: txt, correction: `${k.en} (${k.zh || ''})` }));
+            res.pitfallsHit.forEach(p => recordUsage({ qId: q.id, zh: q.zh, unit, category: '搭配詞', snippet: p.match, correction: p.message }));
+          }
+        });
+        commitSave();
+
+        const total = results.reduce((s, x) => s + x.res.score, 0);
+        const maxTotal = results.length * 4;
+        const card = document.getElementById('grade-result-card');
+        card.style.display = 'block';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed var(--border-strong);">
+            <div><div class="faint">離線批改模擬得分（已含美英拼字容錯）</div><div class="score-num ${total / maxTotal >= 0.85 ? 'score-high' : total / maxTotal >= 0.5 ? 'score-mid' : 'score-low'}">${total.toFixed(1)} <span style="font-size:1rem; color:var(--text-muted);">/ ${maxTotal}</span></div></div>
+            <button class="btn btn-sm btn-grammar" id="btn-copy-this-ai">複製給 AI 精批</button>
+          </div>
+          ${results.map(({ q, res }, i) => `
+            <div style="${i > 0 ? 'margin-top:12px; padding-top:10px; border-top:1px solid var(--border);' : ''}">
+              <div class="diff-line" style="margin-bottom:6px;">
+                ${res.ops.map(op => {
+                  if (op.type === 'match') return (!isPunct(op.u) && op.u.toLowerCase() === op.r.toLowerCase() && op.u !== op.r) ? `<span class="tok-case">${escHtml(op.u)}</span>` : escHtml(op.u);
+                  if (op.type === 'typo') return `<span class="tok-typo">${escHtml(op.u)}</span><span class="tok-fix">→${escHtml(op.r)}</span>`;
+                  if (op.type === 'miss') return isPunct(op.r) ? '' : `<span class="tok-miss">[漏:${escHtml(op.r)}]</span>`;
+                  if (op.type === 'extra') return isPunct(op.u) ? '' : `<span class="tok-extra">${escHtml(op.u)}</span>`;
+                  return '';
+                }).join(' ')}
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.86rem;">
+                <span><strong>參考：</strong><span style="font-family:var(--font-en);">${escHtml(res.bestRef)}</span></span>
+                <button class="speaker-btn" data-speak="${escHtml(res.bestRef)}">🔊</button>
+              </div>
+              <ul class="issue-list">
+                ${res.typos.map(t => `<li class="issue-item danger"><span><strong>拼字：</strong><code>${escHtml(t.u)}</code> → <code>${escHtml(t.r)}</code></span><span>-0.5</span></li>`).join('')}
+                ${res.missKws.map(k => `<li class="issue-item warn"><span><strong>漏寫關鍵字：</strong>${escHtml(k.en)} ${escHtml(k.zh)}</span><span>-0.5</span></li>`).join('')}
+                ${res.pitfallsHit.map(p => `<li class="issue-item warn"><span><strong>陷阱：</strong>${escHtml(p.message)}</span><span>-0.5</span></li>`).join('')}
+                ${(res.caseErrors.length || res.punctMiss) ? `<li class="issue-item info"><span><strong>標點／大小寫提醒：</strong>${res.punctMiss ? '句尾缺少標點符號 ' : ''}${res.caseErrors.map(c => `${c.u}→${c.r}`).join(', ')}</span><span>${state.settings.strictPunct ? '-0.5' : '不進地雷榜'}</span></li>` : ''}
+                ${!res.typos.length && !res.missKws.length && !res.pitfallsHit.length ? `<li class="issue-item success"><span><strong>表現優秀！</strong>無明顯拼字或關鍵字漏寫。</span><span>✓</span></li>` : ''}
+              </ul>
+            </div>
+          `).join('')}
+        `;
+        card.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
+        document.getElementById('btn-copy-this-ai').addEventListener('click', () => {
+          const items = results.map(({ q, res }) => ({ id: q.id, zh: q.zh, answer: q.answer, userAnswer: res.userText }));
+          copyText(buildBatchPrompt(items, makeBatchId()), '已複製 AI 精批指令（可直接貼回匯入）');
+        });
+      }
+
+      function addGroupToBatch() {
+        const qs = currentGroupIds.map(id => state.questions.find(x => x.id === id)).filter(Boolean);
+        let added = 0;
+        qs.forEach((q, idx) => {
+          const sk = `slot${idx}`;
+          const ans = (state.settings.useNativeKeyboard ? (document.getElementById(`native-editor-${sk}`)?.value || '') : editors[sk].text).trim();
+          if (!ans) return;
+          const ex = state.aiQueue.find(b => b.id === q.id);
+          if (ex) { ex.userAnswer = ans; ex.addedAt = Date.now(); }
+          else state.aiQueue.push({ id: q.id, zh: q.zh, answer: q.answer, userAnswer: ans, addedAt: Date.now() });
+          added++;
+        });
+        if (!added) { showToast('請先輸入作答內容再加入待批改'); return; }
+        commitSave();
+        showToast(`已加入 ${added} 題到待批改籃（共 ${state.aiQueue.length} 題）`);
+        if (state.settings.autoNextOnBatch) goNextQuestion();
+        else loadQuestionSlots(false);
+      }
+
+      function goNextQuestion() {
+        const bag = state.shuffleBag;
+        if (!bag.queue.length) return;
+        const step = currentGroupIds.length > 1 ? 1 : 1;
+        if (bag.index + step >= bag.queue.length) {
+          buildShuffleQueue(true);
+          showToast('本輪已刷完，已為你重新洗牌！');
+        } else {
+          bag.index += step;
+        }
+        commitSave();
+        renderPracticeView();
+      }
+
+      /* Exam Timer Controls */
+      function toggleExamTimer() {
+        if (examRunning) { clearInterval(examTimerId); examTimerId = null; examRunning = false; document.getElementById('btn-timer-toggle').textContent = '開始'; }
+        else {
+          examRunning = true; document.getElementById('btn-timer-toggle').textContent = '暫停';
+          examTimerId = setInterval(() => {
+            examSeconds = Math.max(0, examSeconds - 1); updateTimerDisplay();
+            if (examSeconds === 0) { clearInterval(examTimerId); examRunning = false; showToast('時間到！請檢視你的譯文並批改。'); }
+          }, 1000);
+        }
+      }
+      function updateTimerDisplay() {
+        const el = document.getElementById('exam-timer');
+        el.textContent = `${String(Math.floor(examSeconds / 60)).padStart(2, '0')}:${String(examSeconds % 60).padStart(2, '0')}`;
+        el.classList.toggle('urgent', examSeconds <= 60);
+      }
+
+      /* =================================================================
+         9. Render Error Notebook (Upgrade #3)
+         ================================================================= */
+      function renderErrorsView() {
+        if (window.ErrorBook && typeof window.ErrorBook.render === 'function') {
+          window.ErrorBook.render();
+          return;
+        }
+        renderUsageNotebook();
+        renderTypoBoard();
+      }
+
+      function renderUsageNotebook() {
+        if (window.ErrorBook && typeof window.ErrorBook.renderUsage === 'function') {
+          window.ErrorBook.renderUsage();
+        }
+      }
+
+      function renderTypoBoard() {
+        if (window.ErrorBook && typeof window.ErrorBook.renderTypos === 'function') {
+          window.ErrorBook.renderTypos();
+        }
+      }
+
+      /* Flash Retest Drill */
+      function startDrill() {
+        const list = Object.values(state.typos).filter(t => t.status !== 'cleared').sort((a, b) => b.totalMistakes - a.totalMistakes);
+        if (!list.length) { showToast('危險區沒有待重測的單字！'); return; }
+        drillQueue = list; drillIdx = 0; activeEditorKey = 'drill';
+        document.getElementById('drill-overlay').classList.add('open');
+        loadDrillWord();
+      }
+      function loadDrillWord() {
+        const it = drillQueue[drillIdx]; if (!it) { closeDrill(); return; }
+        drillShowAnswer = false; editors.drill.text = ''; editors.drill.caret = 0;
+        document.getElementById('drill-counter').textContent = `${drillIdx + 1} / ${drillQueue.length}`;
+        document.getElementById('drill-streak-info').textContent = `目前連對 ${it.correctStreak || 0}/2（連對 2 次移出危險區）`;
+        document.getElementById('drill-context').textContent = it.context || it.note || '請拼出此易錯單字';
+        document.getElementById('drill-hint-mask').textContent = `${it.correct[0]}${' _'.repeat(Math.max(1, it.correct.length - 1))}`;
+        document.getElementById('drill-feedback').textContent = '';
+        document.getElementById('btn-drill-check').style.display = 'inline-flex';
+        document.getElementById('btn-drill-next').style.display = 'none';
+        updateEditorDOM('drill');
+      }
+      function checkDrillWord() {
+        const it = drillQueue[drillIdx], val = editors.drill.text.trim();
+        if (!val) return;
+        const fb = document.getElementById('drill-feedback');
+        if (normalizeWordForCompare(val) === normalizeWordForCompare(it.correct)) {
+          it.correctStreak = (it.correctStreak || 0) + 1;
+          if (it.correctStreak >= 2) { it.status = 'cleared'; fb.style.color = 'var(--success)'; fb.textContent = `🎉 已連對 2 次，「${it.correct}」成功解除地雷！`; }
+          else { fb.style.color = 'var(--success)'; fb.textContent = `✓ 正確！連對 ${it.correctStreak}/2`; }
+        } else {
+          it.correctStreak = 0; it.totalMistakes += 1; it.wrongForms[val] = (it.wrongForms[val] || 0) + 1;
+          fb.style.color = 'var(--danger)'; fb.textContent = `✗ 拼錯了，正確為：${it.correct}`;
+        }
+        commitSave();
+        document.getElementById('btn-drill-check').style.display = 'none';
+        document.getElementById('btn-drill-next').style.display = 'inline-flex';
+      }
+      function closeDrill() {
+        document.getElementById('drill-overlay').classList.remove('open');
+        activeEditorKey = 'slot0'; renderTypoBoard();
+      }
+
+      /* =================================================================
+         10. Batch AI Grading & Import Flow
+         ================================================================= */
+      const AI_CONVERT_PROMPT = `請把我提供的中文句子轉成「學測翻譯練功坊」專用 JSON 題庫。
+請**只輸出合法 JSON 陣列**（不加多餘說明），格式如下：
+[
+  {
+    "zh": "中文原句",
+    "answer": "標準英文參考譯文",
+    "altAnswers": ["其他正確寫法"],
+    "keywords": [{ "en": "play a role", "zh": "扮演角色", "pos": "phr." }],
+    "hintPattern": "句型骨架",
+    "pitfalls": [{ "match": "常見錯誤", "message": "提醒" }],
+    "tags": ["Unit 19", "文法標籤"],
+    "explanation": "解析"
+  }
+]`;
+
+      function makeBatchId() {
+        const d = new Date(), p = n => String(n).padStart(2, '0');
+        return `batch_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}_${Math.random().toString(36).slice(2, 5)}`;
+      }
+      function buildBatchPrompt(items, batchId) {
+        return `請以學測英文「中譯英」標準（每題滿分 4 分，每錯扣 0.5 分），逐題批改以下 ${items.length} 句。
+請**只輸出合法的 JSON 陣列**（不加任何前後說明），格式如下：
+[
+  {
+    "id": "題目ID",
+    "batchId": "${batchId}",
+    "score": 3.0,
+    "maxScore": 4,
+    "corrected": "貼近學生原意的修正版",
+    "polished": "更道地的進階佳句",
+    "summary": "一句話總評與扣分原因",
+    "typos": [{ "wrong": "錯誤拼法", "correct": "正確拼法", "note": "提醒" }],
+    "usages": [{ "category": "介系詞/時態/詞性/單複數/中式英文/句型結構/漏字/搭配詞/其他", "wrong": "錯誤片段", "correct": "正確寫法", "note": "說明" }]
+  }
+]
+
+待批改資料：
+${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer: i.userAnswer })), null, 2)}`;
+      }
+
+      function stripFences(raw) {
+        let s = String(raw || '').trim();
+        const m = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (m) s = m[1].trim();
+        const a = s.indexOf('['), b = s.lastIndexOf(']');
+        if (a !== -1 && b > a) s = s.slice(a, b + 1);
+        return s;
+      }
+
+      function renderBatchView() {
+        document.getElementById('batch-q-count').textContent = state.aiQueue.length;
+        const listEl = document.getElementById('batch-queue-list');
+        listEl.innerHTML = state.aiQueue.length
+          ? state.aiQueue.map((b, i) => `
+            <div class="preview-item">
+              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">
+                <strong style="font-size:0.9rem;">${i + 1}. ${escHtml(b.zh)}</strong>
+                <button class="btn btn-sm btn-danger" style="min-height:28px; padding:1px 7px;" data-rm-b="${escHtml(b.id)}">移</button>
+              </div>
+              <textarea class="note-textarea" style="font-family:var(--font-en); margin-top:2px;" data-ed-b="${escHtml(b.id)}">${escHtml(b.userAnswer)}</textarea>
+            </div>`).join('')
+          : '<div class="faint">待批改籃目前是空的。</div>';
+        listEl.querySelectorAll('[data-rm-b]').forEach(btn => btn.addEventListener('click', () => { state.aiQueue = state.aiQueue.filter(x => x.id !== btn.dataset.rmB); commitSave(); renderBatchView(); }));
+        listEl.querySelectorAll('[data-ed-b]').forEach(ta => ta.addEventListener('input', () => { const it = state.aiQueue.find(x => x.id === ta.dataset.edB); if (it) { it.userAnswer = ta.value; scheduleSave(350); } }));
+
+        const hist = document.getElementById('ai-history-list');
+        hist.innerHTML = state.aiLogs.length
+          ? state.aiLogs.slice(0, 30).map(h => `
+            <div class="preview-item" style="background:var(--surface);">
+              <div style="display:flex; justify-content:space-between; gap:6px;">
+                <strong>${escHtml(h.zh)}</strong>
+                <span class="badge ${h.score >= 3.5 ? 'badge-l1' : h.score >= 2 ? 'badge-l2' : 'badge-l3'}">${Number(h.score).toFixed(1)} / ${h.maxScore || 4}</span>
+              </div>
+              ${h.summary ? `<div class="muted" style="margin:3px 0;">${escHtml(h.summary)}</div>` : ''}
+              ${h.corrected ? `<div style="font-family:var(--font-en); font-size:0.9rem;"><strong>修正：</strong>${escHtml(h.corrected)}</div>` : ''}
+              ${h.polished ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-family:var(--font-en); font-size:0.9rem; color:var(--success); margin-top:2px;"><span><strong>佳句：</strong>${escHtml(h.polished)}</span><button class="speaker-btn" data-speak="${escHtml(h.polished)}">🔊</button></div>` : ''}
+            </div>`).join('')
+          : '<div class="faint">尚無 AI 批改歷史紀錄。</div>';
+        hist.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
+      }
+
+      function previewAIImport() {
+        const box = document.getElementById('ai-import-preview');
+        let arr;
+        try { const p = JSON.parse(stripFences(document.getElementById('ai-import-input').value)); arr = Array.isArray(p) ? p : [p]; }
+        catch (e) { box.innerHTML = `<div class="issue-item danger">JSON 格式錯誤：${escHtml(e.message)}</div>`; return; }
+
+        aiPreviewItems = arr.filter(x => x && x.id && !Number.isNaN(Number(x.score))).map(it => {
+          const q = state.questions.find(x => x.id === it.id);
+          const pending = state.aiQueue.find(b => b.id === it.id);
+          const ua = it.userAnswer || pending?.userAnswer || state.drafts[it.id] || '';
+          const fp = `${it.batchId || ''}|${it.id}|${stableHash(ua.trim().toLowerCase())}`;
+          const isDup = !!state.aiFingerprints[fp];
+          return {
+            id: String(it.id), zh: q?.zh || pending?.zh || it.id,
+            unit: (q?.tags || []).find(isUnitTag) || '',
+            batchId: it.batchId || '', fp, isDup, selected: !isDup,
+            score: Math.max(0, Math.min(Number(it.maxScore) || 4, Number(it.score))),
+            maxScore: Number(it.maxScore) || 4, userAnswer: ua,
+            corrected: String(it.corrected || '').trim(), polished: String(it.polished || '').trim(),
+            summary: String(it.summary || '').trim(),
+            typos: Array.isArray(it.typos) ? it.typos.filter(t => t && t.correct) : [],
+            usages: Array.isArray(it.usages) ? it.usages.filter(u => u && (u.correct || u.note)) : []
+          };
+        });
+        if (!aiPreviewItems.length) { box.innerHTML = '<div class="issue-item warn">未找到合法的批改項目。</div>'; return; }
+
+        const avg = (aiPreviewItems.reduce((s, x) => s + x.score, 0) / aiPreviewItems.length).toFixed(2);
+        box.innerHTML = `
+          <div class="hint-box answer-box" style="margin-bottom:8px;">
+            預覽 <strong>${aiPreviewItems.length}</strong> 題（平均 <strong>${avg}</strong> 分）｜重複偵測 <strong>${aiPreviewItems.filter(x => x.isDup).length}</strong> 筆
+          </div>
+          ${aiPreviewItems.map((it, i) => `
+            <label class="preview-item ${it.isDup ? 'dup' : ''}" style="display:flex; gap:8px; cursor:pointer;">
+              <input type="checkbox" data-aip="${i}" ${it.selected ? 'checked' : ''} style="margin-top:4px;" />
+              <div style="flex:1;">
+                <div style="display:flex; justify-content:space-between; gap:6px;"><strong>${escHtml(it.zh)}</strong><span class="badge badge-l2">${it.score.toFixed(1)}</span></div>
+                <div class="faint">${it.isDup ? '【可能重複】' : ''} 拼字錯 ${it.typos.length} · 用法錯 ${it.usages.length}</div>
+              </div>
+            </label>`).join('')}
+          <button class="btn btn-primary" id="btn-commit-ai-imp" style="width:100%;">確認寫入錯題本與紀錄</button>`;
+        box.querySelectorAll('[data-aip]').forEach(cb => cb.addEventListener('change', () => { aiPreviewItems[Number(cb.dataset.aip)].selected = cb.checked; }));
+        document.getElementById('btn-commit-ai-imp').addEventListener('click', () => {
+          const sel = aiPreviewItems.filter(x => x.selected); if (!sel.length) return;
+          const ids = new Set(); let tc = 0, uc = 0;
+          sel.forEach(it => {
+            state.aiLogs.unshift({ uid: uid('ai'), ...it, importedAt: Date.now() });
+            state.aiFingerprints[it.fp] = Date.now();
+            it.typos.forEach(t => { recordTypo(t.wrong, t.correct, it.zh, t.note); tc++; });
+            it.usages.forEach(u => { recordUsage({ qId: it.id, zh: it.zh, unit: it.unit, category: u.category || '其他', snippet: u.wrong, correction: u.correct || u.note, note: u.note, severity: u.severity, deduct: u.deduct }); uc++; });
+            const q = state.questions.find(x => x.id === it.id);
+            if (q) { q.stats = q.stats || { attempts: 0, bestScore: 0 }; q.stats.attempts += 1; q.stats.bestScore = Math.max(q.stats.bestScore || 0, it.score); }
+            ids.add(it.id);
+          });
+          state.aiQueue = state.aiQueue.filter(b => !ids.has(b.id));
+          state.activityDays[todayKey()] = (state.activityDays[todayKey()] || 0) + sel.length;
+          commitSave();
+          document.getElementById('ai-import-input').value = ''; box.innerHTML = '';
+          const sum = document.getElementById('ai-import-summary');
+          sum.style.display = 'block';
+          sum.innerHTML = `<strong style="color:var(--success);">✓ 已成功寫入 ${sel.length} 題 AI 批改！</strong>（拼字 +${tc}、用法 +${uc}）`;
+          renderBatchView(); showToast(`成功寫入 ${sel.length} 題批改`);
+        });
+      }
+
+      /* =================================================================
+         11. Question Bank, Duplicate-Safe Import & A4 Export
+         ================================================================= */
+      function renderBankView() {
+        document.getElementById('bank-total-count').textContent = state.questions.length;
+        const kw = document.getElementById('bank-search').value.trim().toLowerCase();
+        const df = document.getElementById('bank-diff-filter').value;
+        const list = state.questions.filter(q => {
+          if (df !== 'ALL' && calcDifficulty(q) !== Number(df)) return false;
+          if (kw && !`${q.zh} ${q.answer} ${(q.tags || []).join(' ')}`.toLowerCase().includes(kw)) return false;
+          return true;
+        });
+        const el = document.getElementById('bank-list');
+        el.innerHTML = list.length ? list.map(q => `
+          <div class="preview-item">
+            <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:4px;">${renderTagBadges(q, true)}</div>
+            <div style="font-weight:600; margin-bottom:4px;">${escHtml(q.zh)}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="faint">練習 ${q.stats?.attempts || 0} 次 · 最高 ${(q.stats?.bestScore || 0).toFixed(1)}</span>
+              <div class="btn-row" style="gap:4px;">
+                <button class="btn btn-sm btn-soft" style="min-height:30px; padding:2px 8px;" data-bq-go="${escHtml(q.id)}">練習</button>
+                <button class="btn btn-sm" style="min-height:30px; padding:2px 8px;" data-bq-ed="${escHtml(q.id)}">編</button>
+                <button class="btn btn-sm btn-danger" style="min-height:30px; padding:2px 8px;" data-bq-del="${escHtml(q.id)}">刪</button>
+              </div>
+            </div>
+          </div>`).join('') : '<div class="faint">目前沒有符合條件的題目。</div>';
+        el.querySelectorAll('[data-bq-go]').forEach(b => b.addEventListener('click', () => {
+          state.shuffleBag.queue = [b.dataset.bqGo, ...state.shuffleBag.queue.filter(x => x !== b.dataset.bqGo)];
+          state.shuffleBag.index = 0; switchView('practice');
+        }));
+        el.querySelectorAll('[data-bq-ed]').forEach(b => b.addEventListener('click', () => { const q = state.questions.find(x => x.id === b.dataset.bqEd); if (q) openQuestionModal(q); }));
+        el.querySelectorAll('[data-bq-del]').forEach(b => b.addEventListener('click', () => { state.questions = state.questions.filter(x => x.id !== b.dataset.bqDel); commitSave(); renderBankView(); }));
+      }
+
+      function previewBankImport() {
+        const box = document.getElementById('json-import-preview');
+        let arr;
+        try { const p = JSON.parse(stripFences(document.getElementById('json-import-input').value)); arr = Array.isArray(p) ? p : [p]; }
+        catch (e) { box.innerHTML = `<div class="issue-item danger">JSON 格式錯誤：${escHtml(e.message)}</div>`; return; }
+
+        const norm = arr.map(enrichQuestion).filter(Boolean);
+        const exMap = new Map(state.questions.map(q => [q.zh.trim(), q]));
+        const fresh = norm.filter(q => !exMap.has(q.zh.trim()));
+        const dups = norm.filter(q => exMap.has(q.zh.trim()));
+        bankImportCache = { norm, fresh, dups, exMap };
+
+        box.innerHTML = `
+          <div class="hint-box answer-box">
+            共辨識 <strong>${norm.length}</strong> 題（新題 <strong>${fresh.length}</strong> · 重複 <strong>${dups.length}</strong>）
+            <div class="btn-row" style="margin-top:8px;">
+              <button class="btn btn-sm btn-primary" id="bi-skip">略過重複（匯入 ${fresh.length} 題）</button>
+              <button class="btn btn-sm btn-grammar" id="bi-upd">更新覆蓋重複（保留作答紀錄）</button>
+              <button class="btn btn-sm" id="bi-all">全部新增</button>
+            </div>
+          </div>`;
+        const finish = (msg) => { buildShuffleQueue(true); commitSave(); document.getElementById('json-import-input').value = ''; box.innerHTML = `<div class="issue-item success">${msg}</div>`; renderBankView(); showToast(msg); };
+        document.getElementById('bi-skip').addEventListener('click', () => { state.questions.push(...fresh); finish(`已新增 ${fresh.length} 題`); });
+        document.getElementById('bi-upd').addEventListener('click', () => {
+          state.questions.push(...fresh);
+          dups.forEach(d => { const ex = exMap.get(d.zh.trim()); if (ex) Object.assign(ex, { ...d, id: ex.id, stats: ex.stats }); });
+          finish(`已新增 ${fresh.length} 題、更新 ${dups.length} 題`);
+        });
+        document.getElementById('bi-all').addEventListener('click', () => { state.questions.push(...norm.map(q => ({ ...q, id: uid('q') }))); finish(`已全部新增 ${norm.length} 題`); });
+      }
+
+      /* Advanced A4 Print / TXT Export Configurator */
+      function openPrintConfigModal() {
+        openModal('進階 A4 考前衝刺講義匯出', `
+          <label class="setting-row" style="cursor:pointer;"><span><strong>拼字地雷字</strong></span><select class="select" id="ex-typo" style="width:auto; padding:4px 8px;"><option value="all">全部危險區</option><option value="high">僅高危 (≥2 次)</option><option value="none">不包含</option></select></label>
+          <label class="setting-row" style="cursor:pointer;"><span><strong>用法／文法錯題</strong></span><select class="select" id="ex-usage" style="width:auto; padding:4px 8px;"><option value="active">僅還不熟 / 有點印象</option><option value="all">全部錯題</option><option value="none">不包含</option></select></label>
+          <label class="setting-row" style="cursor:pointer;"><span><strong>AI 批改進階佳句</strong></span><input type="checkbox" id="ex-ai" checked /></label>
+          <div class="btn-row" style="margin-top:14px; justify-content:flex-end;">
+            <button class="btn btn-sm" id="ex-txt">下載純文字 .txt</button>
+            <button class="btn btn-primary" id="ex-print">開啟 A4 雙欄列印</button>
+          </div>
+        `, () => {
+          const gather = () => {
+            const tm = document.getElementById('ex-typo').value;
+            const um = document.getElementById('ex-usage').value;
+            const incAi = document.getElementById('ex-ai').checked;
+            const typos = tm === 'none' ? [] : Object.values(state.typos).filter(t => t.status !== 'cleared' && (tm === 'all' || t.totalMistakes >= 2)).sort((a, b) => b.totalMistakes - a.totalMistakes);
+            const usages = um === 'none' ? [] : state.usages.filter(u => um === 'all' || u.srs !== 'done').sort((a, b) => b.count - a.count);
+            const ais = incAi ? state.aiLogs.filter(h => h.polished) : [];
+            return { typos, usages, ais };
+          };
+          document.getElementById('ex-txt').addEventListener('click', () => {
+            const { typos, usages, ais } = gather();
+            const lines = [`=== 學測翻譯練功坊 · 考前講義 (${todayKey()}) ===`, ''];
+            if (typos.length) { lines.push('【拼字地雷】'); typos.forEach(t => lines.push(`• ${t.correct} (×${t.totalMistakes})｜誤：${Object.keys(t.wrongForms || {}).join(', ')}`)); lines.push(''); }
+            if (usages.length) { lines.push('【用法／文法錯題】'); usages.forEach(u => lines.push(`• [${u.category}] ×${u.count}｜誤：${u.snippet} → 正：${u.correction}${u.note ? '｜' + u.note : ''}`)); lines.push(''); }
+            if (ais.length) { lines.push('【AI 進階佳句】'); ais.forEach(h => lines.push(`• ${h.zh}\n  → ${h.polished}`)); }
+            downloadFile(lines.join('\n'), `gsat-handout-${todayKey()}.txt`);
+            closeModal();
+          });
+          document.getElementById('ex-print').addEventListener('click', () => {
+            const { typos, usages, ais } = gather();
+            document.getElementById('print-area').innerHTML = `
+              <h1>學測翻譯練功坊 · 考前雙欄衝刺講義 (${todayKey()})</h1>
+              ${typos.length ? `<h2>一、拼字地雷（${typos.length}）</h2><div class="print-cols">${typos.map(t => `<div class="print-item"><span class="print-right">${escHtml(t.correct)}</span> (×${t.totalMistakes})<br><span class="print-wrong">${escHtml(Object.keys(t.wrongForms || {}).join(', '))}</span></div>`).join('')}</div>` : ''}
+              ${usages.length ? `<h2>二、用法／文法錯題（${usages.length}）</h2><div class="print-cols">${usages.map(u => `<div class="print-item"><strong>[${escHtml(u.category)}]</strong> ×${u.count}<br>${u.snippet ? `<span class="print-wrong">${escHtml(u.snippet)}</span><br>` : ''}<span class="print-right">${escHtml(u.correction)}</span>${u.note ? `<br><small>${escHtml(u.note)}</small>` : ''}</div>`).join('')}</div>` : ''}
+              ${ais.length ? `<h2>三、AI 批改進階佳句（${ais.length}）</h2><div class="print-cols">${ais.map(h => `<div class="print-item"><strong>${escHtml(h.zh)}</strong><br><span class="print-right">${escHtml(h.polished)}</span></div>`).join('')}</div>` : ''}`;
+            closeModal();
+            setTimeout(() => window.print(), 100);
+          });
+        });
+      }
+
+      function downloadFile(content, name, mime = 'text/plain;charset=utf-8') {
+        const url = URL.createObjectURL(new Blob([content], { type: mime }));
+        const a = document.createElement('a'); a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      /* Modals & Navigation */
+      function openModal(title, html, onReady) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = html;
+        document.getElementById('modal-backdrop').classList.add('open');
+        if (onReady) onReady();
+      }
+      function closeModal() { document.getElementById('modal-backdrop').classList.remove('open'); }
+      function openQuestionModal(existing = null) {
+        openModal(existing ? '編輯題目' : '新增題目', `
+          <div class="field"><label>中文句子（必填）</label><textarea class="input" id="mq-zh" rows="2">${escHtml(existing?.zh || '')}</textarea></div>
+          <div class="field"><label>標準英文譯文（必填）</label><textarea class="input" id="mq-ans" rows="2">${escHtml(existing?.answer || '')}</textarea></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="field"><label>難度覆寫</label><select class="select" id="mq-diff"><option value="">自動計算</option><option value="1" ${existing?.difficulty === 1 ? 'selected' : ''}>L1 基礎</option><option value="2" ${existing?.difficulty === 2 ? 'selected' : ''}>L2 進階</option><option value="3" ${existing?.difficulty === 3 ? 'selected' : ''}>L3 挑戰</option></select></div>
+            <div class="field"><label>配對群組（選填）</label><input class="input" id="mq-pair" value="${escHtml(existing?.pairGroup || '')}" placeholder="例：Unit 19 · 課外活動" /></div>
+          </div>
+          <div class="field"><label>標籤（逗號分隔）</label><input class="input" id="mq-tags" value="${escHtml((existing?.tags || []).join(', '))}" /></div>
+          <div class="field"><label>句型骨架</label><input class="input" id="mq-hint" value="${escHtml(existing?.hintPattern || '')}" /></div>
+          <div class="field"><label>文法解析</label><textarea class="input" id="mq-exp" rows="2">${escHtml(existing?.explanation || '')}</textarea></div>
+          <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="mq-no">取消</button><button class="btn btn-primary" id="mq-ok">儲存</button></div>
+        `, () => {
+          document.getElementById('mq-no').addEventListener('click', closeModal);
+          document.getElementById('mq-ok').addEventListener('click', () => {
+            const zh = document.getElementById('mq-zh').value.trim(), ans = document.getElementById('mq-ans').value.trim();
+            if (!zh || !ans) return;
+            const dVal = document.getElementById('mq-diff').value;
+            const data = {
+              zh, answer: ans,
+              difficulty: dVal ? Number(dVal) : null,
+              pairGroup: document.getElementById('mq-pair').value.trim(),
+              tags: document.getElementById('mq-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+              hintPattern: document.getElementById('mq-hint').value.trim(),
+              explanation: document.getElementById('mq-exp').value.trim()
+            };
+            if (existing) Object.assign(existing, data);
+            else state.questions.push(enrichQuestion(data));
+            buildShuffleQueue(true); commitSave(); closeModal(); renderBankView(); renderPracticeView();
+          });
+        });
+      }
+
+      function renderSettingsView() {
+        document.getElementById('stat-q').textContent = state.questions.length;
+        document.getElementById('stat-typos').textContent = Object.keys(state.typos).length;
+        document.getElementById('stat-usage').textContent = state.usages.length;
+        document.getElementById('stat-ai').textContent = state.aiLogs.length;
+        const bytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+        document.getElementById('stat-kb').textContent = `${(bytes / 1024).toFixed(1)} KB`;
+        document.getElementById('stat-last-bk').textContent = state.backupMeta.lastBackupAt ? new Date(state.backupMeta.lastBackupAt).toLocaleDateString('zh-TW') : '尚未備份';
+        updateBadges();
+      }
+
+      function switchView(v) {
+        activeView = v;
+        document.querySelectorAll('.view-container').forEach(el => el.classList.remove('active'));
+        document.getElementById(`view-${v}`).classList.add('active');
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
+        document.getElementById('drawer-backdrop').classList.remove('open');
+        document.getElementById('nav-drawer').classList.remove('open');
+        updateKbVisibility();
+        if (v === 'practice') renderPracticeView();
+        else if (v === 'errors') renderErrorsView();
+        else if (v === 'batch') renderBatchView();
+        else if (v === 'bank') renderBankView();
+        else if (v === 'settings') renderSettingsView();
+        document.getElementById('main-scroll').scrollTop = 0;
+      }
+
+      /* Bind Events */
+      function initEvents() {
+        document.getElementById('btn-menu').addEventListener('click', () => { document.getElementById('drawer-backdrop').classList.add('open'); document.getElementById('nav-drawer').classList.add('open'); });
+        document.getElementById('btn-drawer-close').addEventListener('click', () => { document.getElementById('drawer-backdrop').classList.remove('open'); document.getElementById('nav-drawer').classList.remove('open'); });
+        document.getElementById('drawer-backdrop').addEventListener('click', () => { document.getElementById('drawer-backdrop').classList.remove('open'); document.getElementById('nav-drawer').classList.remove('open'); });
+        document.querySelectorAll('.nav-item').forEach(n => n.addEventListener('click', () => switchView(n.dataset.view)));
+        document.getElementById('hdr-batch-btn').addEventListener('click', () => switchView('batch'));
+        document.getElementById('btn-theme-toggle').addEventListener('click', () => { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; applySettingsToDOM(); commitSave(); });
+        document.getElementById('btn-modal-close').addEventListener('click', closeModal);
+        document.getElementById('modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop') closeModal(); });
+
+        // Empty state
+        document.getElementById('empty-btn-import').addEventListener('click', () => switchView('bank'));
+        document.getElementById('empty-btn-copy-ai').addEventListener('click', () => copyText(AI_CONVERT_PROMPT, '已複製 AI 轉題庫指令'));
+        document.getElementById('empty-backup-file').addEventListener('change', handleBackupFile);
+
+        // Keyboards + toolbar
+        attachKbEvents('practice-kb-body', () => activeEditorKey === 'slot1' ? 'slot1' : 'slot0');
+        attachKbEvents('drill-kb-body', () => 'drill');
+        document.getElementById('practice-kb-toolbar').addEventListener('pointerdown', ev => {
+          const btn = ev.target.closest('.kb-tb-btn'); if (!btn) return;
+          ev.preventDefault(); haptic(); playTapSound();
+          const c = btn.dataset.tb;
+          if (c === 'left' || c === 'right') execKeyAction(activeEditorKey, c);
+          else if (c === 'punct') { state.settings.kbPunct = !state.settings.kbPunct; applySettingsToDOM(); commitSave(); }
+          else if (c === 'size') { state.settings.kbSize = KB_SIZES[(KB_SIZES.indexOf(state.settings.kbSize) + 1) % KB_SIZES.length]; applySettingsToDOM(); commitSave(); showToast(`鍵盤大小：${KB_SIZE_LABELS[state.settings.kbSize]}`); }
+          else if (c === 'layout') { state.settings.kbLayout = KB_LAYOUTS[(KB_LAYOUTS.indexOf(state.settings.kbLayout) + 1) % KB_LAYOUTS.length]; applySettingsToDOM(); commitSave(); showToast(`平板模式：${KB_LAYOUT_LABELS[state.settings.kbLayout]}`); }
+          else if (c === 'sys') { state.settings.useNativeKeyboard = true; applySettingsToDOM(); commitSave(); }
+          else if (c === 'collapse') { kbCollapsed = !kbCollapsed; document.getElementById('practice-kb-body').classList.toggle('collapsed', kbCollapsed); document.getElementById('tb-collapse-btn').textContent = kbCollapsed ? '展開▴' : '收合▾'; syncKeyboardLift(); }
+        }, { passive: false });
+        document.getElementById('hw-kb-pill').addEventListener('click', () => {
+          kbCollapsed = true; document.getElementById('practice-kb-body').classList.add('collapsed');
+          document.getElementById('tb-collapse-btn').textContent = '展開▴';
+          document.getElementById('hw-kb-pill').classList.remove('show');
+          syncKeyboardLift();
+        });
+
+        // Practice Controls
+        document.querySelectorAll('.mode-btn[data-pmode]').forEach(b => b.addEventListener('click', () => {
+          state.settings.practiceMode = b.dataset.pmode; commitSave(); renderPracticeView();
+        }));
+        document.getElementById('seq-mode-select').addEventListener('change', e => {
+          state.settings.seqMode = e.target.value; buildShuffleQueue(true); commitSave(); renderPracticeView();
+        });
+        document.getElementById('btn-reshuffle').addEventListener('click', () => { buildShuffleQueue(true); commitSave(); renderPracticeView(); showToast('已重新洗牌！'); });
+        document.getElementById('btn-hint-next').addEventListener('click', revealNextHint);
+        document.getElementById('btn-grade').addEventListener('click', gradeCurrentGroup);
+        document.getElementById('btn-add-batch').addEventListener('click', addGroupToBatch);
+        document.getElementById('btn-next-q').addEventListener('click', goNextQuestion);
+        document.getElementById('btn-timer-toggle').addEventListener('click', toggleExamTimer);
+        document.getElementById('btn-timer-reset').addEventListener('click', () => { examSeconds = 480; updateTimerDisplay(); });
+
+        // Errors module events are bound inside errorbook.js; keep settings print button & drill keyboard controls here.
+        document.getElementById('btn-set-print-cfg').addEventListener('click', openPrintConfigModal);
+                document.getElementById('btn-drill-close').addEventListener('click', closeDrill);
+        document.getElementById('btn-drill-speak').addEventListener('click', () => { const it = drillQueue[drillIdx]; if (it) speakText(it.correct); });
+        document.getElementById('btn-drill-hint').addEventListener('click', () => { const it = drillQueue[drillIdx]; if (!it) return; drillShowAnswer = !drillShowAnswer; document.getElementById('drill-hint-mask').textContent = drillShowAnswer ? it.correct : `${it.correct[0]}${' _'.repeat(Math.max(1, it.correct.length - 1))}`; });
+        document.getElementById('btn-drill-check').addEventListener('click', checkDrillWord);
+        document.getElementById('btn-drill-next').addEventListener('click', () => { if (drillIdx < drillQueue.length - 1) { drillIdx++; loadDrillWord(); } else { showToast('拼字重測完成！'); closeDrill(); } });
+        document.getElementById('btn-add-typo').addEventListener('click', () => openModal('新增拼字地雷', `
+          <div class="field"><label>正確拼法</label><input class="input" id="mt-c" /></div>
+          <div class="field"><label>常誤拼</label><input class="input" id="mt-w" /></div>
+          <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="mt-no">取消</button><button class="btn btn-primary" id="mt-ok">新增</button></div>
+        `, () => {
+          document.getElementById('mt-no').addEventListener('click', closeModal);
+          document.getElementById('mt-ok').addEventListener('click', () => { const c = document.getElementById('mt-c').value.trim(); if (!c) return; recordTypo(document.getElementById('mt-w').value.trim() || '(手動)', c); commitSave(); closeModal(); renderTypoBoard(); });
+        }));
+
+        // Batch AI
+        document.getElementById('chk-auto-next-batch').addEventListener('change', e => { state.settings.autoNextOnBatch = e.target.checked; commitSave(); });
+        document.getElementById('btn-clear-batch').addEventListener('click', () => { state.aiQueue = []; commitSave(); renderBatchView(); });
+        document.getElementById('btn-copy-batch-prompt').addEventListener('click', () => { if (!state.aiQueue.length) { showToast('待批改籃是空的'); return; } copyText(buildBatchPrompt(state.aiQueue, makeBatchId()), `已複製 ${state.aiQueue.length} 題精批指令`); });
+        document.getElementById('btn-clear-ai-input').addEventListener('click', () => { document.getElementById('ai-import-input').value = ''; document.getElementById('ai-import-preview').innerHTML = ''; });
+        document.getElementById('btn-parse-ai-json').addEventListener('click', previewAIImport);
+
+        // Bank
+        document.getElementById('btn-copy-ai-prompt').addEventListener('click', () => copyText(AI_CONVERT_PROMPT, '已複製 AI 轉題庫指令'));
+        document.getElementById('btn-open-add-q').addEventListener('click', () => openQuestionModal());
+        document.getElementById('bank-search').addEventListener('input', renderBankView);
+        document.getElementById('bank-diff-filter').addEventListener('change', renderBankView);
+        document.getElementById('json-import-file').addEventListener('change', e => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('json-import-input').value = r.result; }; r.readAsText(f); });
+        document.getElementById('btn-preview-bank-import').addEventListener('click', previewBankImport);
+
+        // Settings
+        const bs = (id, key, type = 'bool') => {
+          const el = document.getElementById(id); if (!el) return;
+          el.addEventListener('change', () => { state.settings[key] = type === 'bool' ? el.checked : type === 'num' ? Number(el.value) || 6 : el.value; applySettingsToDOM(); commitSave(); });
+        };
+        bs('set-theme','theme','str'); bs('set-kb-size','kbSize','str'); bs('set-kb-layout','kbLayout','str');
+        bs('set-speech-rate','speechRate','num'); bs('set-daily-goal','dailyGoal','num');
+        bs('set-strict-punct','strictPunct'); bs('set-use-native','useNativeKeyboard');
+        bs('set-kb-bubble','kbBubble'); bs('set-kb-haptic','kbHaptic'); bs('set-kb-sound','kbSound');
+
+        document.getElementById('btn-export-backup').addEventListener('click', () => {
+          state.backupMeta.lastBackupAt = Date.now();
+          state.backupMeta.errorCountAtLastBackup = Object.values(state.typos).reduce((s, t) => s + (t.totalMistakes || 0), 0) + state.usages.length;
+          commitSave();
+          downloadFile(JSON.stringify(state, null, 2), `gsat-backup-${todayKey()}.json`, 'application/json');
+        });
+        document.getElementById('backup-import-file').addEventListener('change', handleBackupFile);
+        document.getElementById('btn-enrich-legacy').addEventListener('click', () => {
+          state.questions = state.questions.map(enrichQuestion).filter(Boolean);
+          buildShuffleQueue(true); commitSave(); renderSettingsView(); showToast('已補齊舊題庫的分類與難度！');
+        });
+        document.getElementById('btn-reset-all').addEventListener('click', () => openModal('確認清空全部資料？', `
+          <p class="muted">所有題庫、錯題、紀錄與設定都會永久刪除。</p>
+          <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="ra-no">取消</button><button class="btn btn-danger" id="ra-ok">永久清空</button></div>
+        `, () => {
+          document.getElementById('ra-no').addEventListener('click', closeModal);
+          document.getElementById('ra-ok').addEventListener('click', () => { state = createDefaultState(); commitSave(); closeModal(); applySettingsToDOM(); switchView('practice'); showToast('已清空所有資料'); });
+        }));
+
+        window.addEventListener('resize', () => { renderKeyboard('practice-kb-body', activeEditorKey === 'slot1' ? 'slot1' : 'slot0'); syncKeyboardLift(); });
+      }
+
+      function handleBackupFile(e) {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const inc = JSON.parse(r.result);
+            if (Array.isArray(inc)) { switchView('bank'); document.getElementById('json-import-input').value = r.result; previewBankImport(); return; }
+            openModal('還原備份模式', `<div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="hb-no">取消</button><button class="btn btn-danger" id="hb-over">覆蓋還原</button><button class="btn btn-primary" id="hb-mrg">合併（推薦）</button></div>`, () => {
+              document.getElementById('hb-no').addEventListener('click', closeModal);
+              document.getElementById('hb-over').addEventListener('click', () => { state = { ...createDefaultState(), ...inc, settings: { ...DEFAULT_SETTINGS, ...(inc.settings || {}) } }; commitSave(); closeModal(); applySettingsToDOM(); switchView('practice'); showToast('已覆蓋還原'); });
+              document.getElementById('hb-mrg').addEventListener('click', () => {
+                const exZh = new Set(state.questions.map(q => q.zh.trim()));
+                (inc.questions || []).forEach(q => { const n = enrichQuestion(q); if (n && !exZh.has(n.zh)) { state.questions.push(n); exZh.add(n.zh); } });
+                Object.entries(inc.typos || inc.typoTracker || {}).forEach(([k, v]) => { if (!state.typos[k]) state.typos[k] = v; else state.typos[k].totalMistakes += v.totalMistakes || 0; });
+                (inc.usages || inc.usageErrors || []).forEach(u => {
+                  if (!state.usages.some(x => x.zh === u.zh && x.correction === u.correction)) {
+                    const cnt = Number(u.count) || 1;
+                    const ded = Number(u.deduct);
+                    const safeDed = (!Number.isNaN(ded) && ded >= 0 && ded <= 4) ? Math.round(ded * 2) / 2 : 0.5;
+                    state.usages.push({
+                      ...u,
+                      id: u.id || uid('ue'),
+                      count: cnt,
+                      srs: u.srs || (u.status === 'resolved' ? 'done' : 'hard'),
+                      deduct: safeDed,
+                      severity: (u.severity === 'high' || u.severity === 'mid' || u.severity === 'low') ? u.severity : (safeDed >= 1.0 || cnt >= 3 ? 'high' : 'mid'),
+                      reviewCount: Math.max(0, Number(u.reviewCount) || 0),
+                      lastReviewedAt: typeof u.lastReviewedAt === 'number' ? u.lastReviewedAt : null,
+                      nextReviewAt: typeof u.nextReviewAt === 'number' ? u.nextReviewAt : null,
+                      updatedAt: typeof u.updatedAt === 'number' ? u.updatedAt : Date.now()
+                    });
+                  }
+                });
+                buildShuffleQueue(true); commitSave(); closeModal(); switchView('practice'); showToast('已合併備份');
+              });
+            });
+          } catch (_) { showToast('備份檔格式錯誤'); }
+        };
+        r.readAsText(f); e.target.value = '';
+      }
+
+      window.GSAT_BRIDGE = {
+        getState: () => state,
+        commitSave,
+        scheduleSave,
+        updateBadges,
+        recordTypo,
+        recordUsage,
+        openModal,
+        closeModal,
+        showToast,
+        speakText,
+        copyText,
+        downloadFile,
+        escHtml,
+        uid,
+        todayKey,
+        openPrintConfigModal,
+        startDrill
+      };
+
+      initEvents();
+      applySettingsToDOM();
+      renderPracticeView();
+    })();
+  </script>
+  <script src="errorbook.js"></script>
+</body>
+</html>
