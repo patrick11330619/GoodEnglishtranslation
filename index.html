@@ -998,7 +998,7 @@
       .print-right { color: #1b4332; font-weight: bold; }
     }
   </style>
-  <link rel="stylesheet" href="errorbook.css?v=20261221" />
+  <link rel="stylesheet" href="errorbook.css?v=20261222" />
 </head>
 <body>
   <div class="app-shell">
@@ -1830,7 +1830,17 @@
           if (currentFilterTag === 'L2') return calcDifficulty(q) === 2;
           if (currentFilterTag === 'L3') return calcDifficulty(q) === 3;
           if (currentFilterTag === 'EXAM') return (q.tags || []).some(isExamTag);
-          if (currentFilterTag === 'WEAK') return (q.stats?.attempts || 0) > 0 && (q.stats?.bestScore || 0) < 3.0;
+          if (currentFilterTag === 'WEAK') {
+            const qZhNorm = String(q.zh || '').replace(/\s+/g, '').replace(/[。？！；，、,.?!;:'"“”‘’]/g, '').toLowerCase();
+            const hasHardUsage = state.usages.some(u => {
+              if (u.srs !== 'hard') return false;
+              if (u.qId && u.qId === q.id) return true;
+              if (!u.zh || !qZhNorm) return false;
+              const uZhNorm = String(u.zh).replace(/\s+/g, '').replace(/[。？！；，、,.?!;:'"“”‘’]/g, '').toLowerCase();
+              return uZhNorm === qZhNorm;
+            });
+            return ((q.stats?.attempts || 0) > 0 && (q.stats?.bestScore || 0) < 3.0) || hasHardUsage;
+          }
           return (q.tags || []).includes(currentFilterTag);
         });
       }
@@ -3570,6 +3580,48 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         r.readAsText(f); e.target.value = '';
       }
 
+      function jumpToQuestion(qId, opts = {}) {
+        const normZh = s => String(s || '').replace(/\s+/g, '').replace(/[。？！；，、,.?!;:'"“”‘’]/g, '').toLowerCase();
+        const targetZh = opts.zh ? normZh(opts.zh) : '';
+        const q = (qId ? state.questions.find(x => x.id === qId) : null)
+          || (targetZh ? state.questions.find(x => normZh(x.zh) === targetZh) : null);
+        if (!q) {
+          showToast('題庫中找不到此題（可能尚未匯入或已刪除）');
+          return false;
+        }
+        if (!getFilteredQuestions().some(x => x.id === q.id)) {
+          currentFilterTag = 'ALL';
+        }
+        buildShuffleQueue(false);
+        const bag = state.shuffleBag;
+        const pos = bag.queue.indexOf(q.id);
+        if (pos !== -1) {
+          bag.index = pos;
+        } else {
+          bag.queue = [q.id, ...bag.queue.filter(id => id !== q.id)];
+          bag.index = 0;
+        }
+        if (opts.single) state.settings.practiceMode = 'single';
+        if (opts.clearDraft) {
+          delete state.drafts[q.id];
+        }
+        activeSlotIdx = 0;
+        activeEditorKey = 'slot0';
+        commitSave();
+        switchView('practice');
+        resolveCurrentGroup();
+        const mateIdx = currentGroupIds.indexOf(q.id);
+        if (mateIdx > 0) {
+          activeSlotIdx = mateIdx;
+          activeEditorKey = `slot${mateIdx}`;
+        } else if (mateIdx === -1) {
+          currentGroupIds = [q.id];
+        }
+        loadQuestionSlots(true);
+        showToast(opts.clearDraft ? '已清空草稿，開始重練此句' : '已切換至此題，可直接重練');
+        return true;
+      }
+
       window.GSAT_BRIDGE = {
         getState: () => state,
         commitSave,
@@ -3589,7 +3641,9 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         openPrintConfigModal,
         startDrill,
         speakerSvg: SPEAKER_SVG,
-        resolveTypoMeta
+        resolveTypoMeta,
+        calcDifficulty,
+        jumpToQuestion
       };
 
       initEvents();
@@ -3597,6 +3651,6 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
       renderPracticeView();
     })();
   </script>
-  <script src="errorbook.js?v=20261221"></script>
+  <script src="errorbook.js?v=20261222"></script>
 </body>
 </html>

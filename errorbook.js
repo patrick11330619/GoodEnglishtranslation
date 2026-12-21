@@ -36,6 +36,205 @@
   let typoFilter = 'danger'; // 'danger' | 'cleared' | 'all'
   let typoSort = 'mistakes'; // 'mistakes' | 'recent' | 'alpha' | 'streak'
   let manualRevealAll = false; // overrides mask mode temporarily when toggled
+  const sentenceOpenState = new Map(); // groupKey -> boolean
+  const sentenceActiveVer = new Map(); // groupKey -> 'corrected' | 'polished' | 'ref'
+
+  function normZhKey(s) {
+    return String(s || '')
+      .replace(/\s+/g, '')
+      .replace(/[。？！；，、,.?!;:'"“”‘’]/g, '')
+      .toLowerCase();
+  }
+
+  function ensureSentenceGroupOption() {
+    const grpSel = document.getElementById('usage-group-by');
+    if (!grpSel) return;
+    if (!grpSel.querySelector('option[value="sentence"]')) {
+      const opt = document.createElement('option');
+      opt.value = 'sentence';
+      opt.textContent = '依句子合併（一次看全錯）';
+      grpSel.insertBefore(opt, grpSel.firstChild);
+      grpSel.value = 'sentence';
+    }
+  }
+
+  function highlightMultiHtml(sentence, items) {
+    const text = String(sentence || '');
+    if (!text) return { html: '', matchedNums: new Set() };
+    const candidates = (items || [])
+      .map(it => ({
+        num: it.num,
+        type: it.type || 'usage',
+        clean: String(it.text || '').trim()
+      }))
+      .filter(c => c.clean && c.clean !== '(手動)')
+      .sort((a, b) => b.clean.length - a.clean.length);
+
+    const lower = text.toLowerCase();
+    const occupied = [];
+    const spans = [];
+    const matchedNums = new Set();
+
+    const overlaps = (s, e) => occupied.some(o => s < o.end && e > o.start);
+    const isAsciiWord = s => /^[a-z0-9'’-]+$/i.test(s);
+    const isLetter = ch => !!ch && /[a-z]/i.test(ch);
+
+    candidates.forEach(c => {
+      const needle = c.clean.toLowerCase();
+      const needBoundary = isAsciiWord(c.clean);
+      let from = 0;
+      while (from < lower.length) {
+        const idx = lower.indexOf(needle, from);
+        if (idx === -1) break;
+        const end = idx + needle.length;
+        const prev = idx > 0 ? text[idx - 1] : '';
+        const next = end < text.length ? text[end] : '';
+        const okBoundary = !needBoundary || (!isLetter(prev) && !isLetter(next));
+        if (okBoundary && !overlaps(idx, end)) {
+          occupied.push({ start: idx, end });
+          spans.push({ start: idx, end, num: c.num, type: c.type });
+          matchedNums.add(c.num);
+          break;
+        }
+        from = idx + 1;
+      }
+    });
+
+    spans.sort((a, b) => a.start - b.start);
+    let out = '';
+    let cursor = 0;
+    spans.forEach(sp => {
+      if (sp.start > cursor) out += esc(text.slice(cursor, sp.start));
+      const cls = sp.type === 'typo' ? 'eb-mark eb-mark-typo' : 'eb-mark eb-mark-usage';
+      out += `<mark class="${cls}">${esc(text.slice(sp.start, sp.end))}<sup class="eb-mark-num">${sp.num}</sup></mark>`;
+      cursor = sp.end;
+    });
+    if (cursor < text.length) out += esc(text.slice(cursor));
+    return { html: out, matchedNums };
+  }
+
+  function buildSentenceGroups(list, state) {
+    const questions = Array.isArray(state.questions) ? state.questions : [];
+    const logs = Array.isArray(state.aiLogs) ? state.aiLogs : [];
+    const typosObj = state.typos || {};
+
+    const qById = new Map();
+    const qByZh = new Map();
+    questions.forEach(q => {
+      if (q.id) qById.set(q.id, q);
+      const zk = normZhKey(q.zh);
+      if (zk && !qByZh.has(zk)) qByZh.set(zk, q);
+    });
+
+    const zhToKey = new Map();
+    const resolveKey = u => {
+      const zKey = normZhKey(u.zh);
+      if (u.qId && qById.has(u.qId)) {
+        const k = `q:${u.qId}`;
+        if (zKey) zhToKey.set(zKey, k);
+        return k;
+      }
+      if (zKey && qByZh.has(zKey)) {
+        const k = `q:${qByZh.get(zKey).id}`;
+        zhToKey.set(zKey, k);
+        return k;
+      }
+      if (u.qId) {
+        const k = `q:${u.qId}`;
+        if (zKey) zhToKey.set(zKey, k);
+        return k;
+      }
+      if (zKey) {
+        if (zhToKey.has(zKey)) return zhToKey.get(zKey);
+        const k = `z:${zKey}`;
+        zhToKey.set(zKey, k);
+        return k;
+      }
+      return `m:${u.id}`;
+    };
+
+    const groups = new Map();
+    // 先建立含 qId 項目的中文對照，避免 qId:null 舊資料拆成兩張卡
+    list.forEach(u => { if (u.qId) resolveKey(u); });
+
+    list.forEach(u => {
+      const key = resolveKey(u);
+      if (!groups.has(key)) {
+        const matchedQ = (u.qId && qById.get(u.qId)) || (normZhKey(u.zh) ? qByZh.get(normZhKey(u.zh)) : null) || null;
+        groups.set(key, {
+          key,
+          qId: matchedQ ? matchedQ.id : (u.qId || null),
+          question: matchedQ,
+          zh: u.zh || (matchedQ ? matchedQ.zh : ''),
+          unit: u.unit || '',
+          userAnswer: resolveUserAnswer(u) || '',
+          items: [],
+          hiddenSiblingCount: 0,
+          logs: [],
+          typos: [],
+          updatedAt: 0
+        });
+      }
+      const g = groups.get(key);
+      g.items.push(u);
+      if (!g.unit && u.unit) g.unit = u.unit;
+      if (!g.zh && u.zh) g.zh = u.zh;
+      if (!g.userAnswer) g.userAnswer = resolveUserAnswer(u) || '';
+      if ((u.updatedAt || 0) > g.updatedAt) g.updatedAt = u.updatedAt || 0;
+    });
+
+    // 計算被篩選隱藏的同句用法錯題數
+    const visibleIds = new Set(list.map(u => u.id));
+    (state.usages || []).forEach(raw => {
+      if (visibleIds.has(raw.id)) return;
+      const k = resolveKey(raw);
+      if (groups.has(k)) groups.get(k).hiddenSiblingCount++;
+    });
+
+    // 關聯 aiLogs 與 typos
+    groups.forEach(g => {
+      const zKey = normZhKey(g.zh);
+      g.logs = logs
+        .filter(l => (g.qId && l.id === g.qId) || (zKey && normZhKey(l.zh) === zKey))
+        .sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
+
+      const latestLog = g.logs[0] || null;
+      if (latestLog && latestLog.userAnswer) g.userAnswer = latestLog.userAnswer;
+
+      const typoMap = new Map();
+      g.logs.forEach(l => {
+        (Array.isArray(l.typos) ? l.typos : []).forEach(t => {
+          const corr = String(t.correct || '').trim();
+          if (!corr) return;
+          const tk = corr.toLowerCase();
+          if (!typoMap.has(tk)) {
+            const stored = typosObj[tk] || null;
+            typoMap.set(tk, {
+              key: stored ? tk : null,
+              correct: corr,
+              wrong: String(t.wrong || '').trim(),
+              meaning: t.meaning || stored?.meaning || '',
+              pos: t.pos || stored?.pos || ''
+            });
+          }
+        });
+      });
+      Object.entries(typosObj).forEach(([tk, t]) => {
+        if (!t || !zKey || normZhKey(t.context) !== zKey || typoMap.has(tk)) return;
+        const wForms = Object.keys(t.wrongForms || {}).filter(w => w !== '(手動)');
+        typoMap.set(tk, {
+          key: tk,
+          correct: t.correct || tk,
+          wrong: wForms[0] || '',
+          meaning: t.meaning || '',
+          pos: t.pos || ''
+        });
+      });
+      g.typos = Array.from(typoMap.values());
+    });
+
+    return Array.from(groups.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
 
   // Flash review session state
   let flashQueue = [];
@@ -663,6 +862,7 @@
         <span>顯示 <strong>${list.length}</strong> / ${state.usages.length} 筆${catText}</span>
         <span class="eb-mini-actions">
           ${masked && list.length ? `<button type="button" class="eb-link-btn" id="btn-eb-toggle-reveal">${manualRevealAll ? '全部遮蓋' : '全部揭曉'}</button>` : ''}
+          ${grp === 'sentence' && list.length ? `<button type="button" class="eb-link-btn" id="btn-eb-expand-all">全部展開</button><button type="button" class="eb-link-btn" id="btn-eb-collapse-all">全部收合</button>` : ''}
           ${state.usages.length ? `<button type="button" class="eb-link-btn" id="btn-eb-export-csv">匯出 CSV</button>` : ''}
           ${state.usages.length ? `<button type="button" class="eb-link-btn" id="btn-eb-export-md">匯出 MD</button>` : ''}
           ${hasActiveUsageFilters() ? `<button type="button" class="eb-link-btn" id="btn-eb-reset-filters">重設篩選</button>` : ''}
@@ -679,6 +879,25 @@
       if (mdBtn) mdBtn.addEventListener('click', () => exportUsagesMD(list));
       const rstBtn = metaEl.querySelector('#btn-eb-reset-filters');
       if (rstBtn) rstBtn.addEventListener('click', resetUsageFilters);
+      const expBtn = metaEl.querySelector('#btn-eb-expand-all');
+      if (expBtn) expBtn.addEventListener('click', () => {
+        const listEl = document.getElementById('usage-list');
+        if (!listEl) return;
+        listEl.querySelectorAll('.eb-sent-card').forEach(d => {
+          d.open = true;
+          sentenceOpenState.set(d.dataset.sentKey, true);
+        });
+        autoResizeAllNotes();
+      });
+      const colBtn = metaEl.querySelector('#btn-eb-collapse-all');
+      if (colBtn) colBtn.addEventListener('click', () => {
+        const listEl = document.getElementById('usage-list');
+        if (!listEl) return;
+        listEl.querySelectorAll('.eb-sent-card').forEach(d => {
+          d.open = false;
+          sentenceOpenState.set(d.dataset.sentKey, false);
+        });
+      });
     }
 
     const renderCard = u => {
@@ -757,6 +976,137 @@
 
     if (grp === 'none') {
       container.innerHTML = list.map(renderCard).join('');
+    } else if (grp === 'sentence') {
+      const groups = buildSentenceGroups(list, state);
+      const shouldMask = masked && !manualRevealAll;
+      container.innerHTML = groups.map(g => {
+        const isOpen = sentenceOpenState.has(g.key) ? sentenceOpenState.get(g.key) : true;
+        const lv = (g.question && bridge.calcDifficulty) ? bridge.calcDifficulty(g.question) : 0;
+        const lvBadge = lv ? `<span class="badge badge-l${lv}">L${lv}</span>` : '';
+        const latestLog = g.logs[0] || null;
+        const oldestLog = g.logs.length > 1 ? g.logs[g.logs.length - 1] : null;
+        let scoreTxt = '';
+        if (latestLog && latestLog.score != null) {
+          const maxS = latestLog.maxScore || 4;
+          scoreTxt = oldestLog && oldestLog.score != null
+            ? `${oldestLog.score} → ${latestLog.score} / ${maxS}`
+            : `${latestLog.score} / ${maxS}`;
+        }
+        const dueCnt = g.items.filter(x => isUsageDue(x, now)).length;
+        const marks = [];
+        g.items.forEach((u, i) => marks.push({ num: i + 1, type: 'usage', text: u.snippet }));
+        g.typos.forEach((t, i) => marks.push({ num: g.items.length + i + 1, type: 'typo', text: t.wrong }));
+        const hl = g.userAnswer ? highlightMultiHtml(g.userAnswer, marks) : { html: '', matchedNums: new Set() };
+
+        const versions = [];
+        if (latestLog?.corrected) versions.push({ k: 'corrected', label: '修正版', text: latestLog.corrected });
+        if (latestLog?.polished) versions.push({ k: 'polished', label: '進階佳句', text: latestLog.polished });
+        if (g.question?.answer) versions.push({ k: 'ref', label: '參考答案', text: g.question.answer });
+        const activeVer = versions.some(v => v.k === sentenceActiveVer.get(g.key))
+          ? sentenceActiveVer.get(g.key)
+          : (versions[0]?.k || '');
+
+        const retryBtn = g.question
+          ? `<button type="button" class="eb-icon-btn eb-btn-retry" data-retry-q="${esc(g.question.id)}" data-retry-zh="${esc(g.zh)}" title="帶回練習室清空草稿重練此句">重練此句</button>`
+          : '';
+
+        const usageSubHtml = g.items.map((u, i) => {
+          const num = i + 1;
+          const due = formatDueBadge(u, now);
+          const sev = SEV_META[u.severity] || SEV_META.mid;
+          const doneIv = computeIntervalDays('done', (u.reviewCount || 0) + (u.srs === 'done' ? 0 : 1));
+          const unMatchedTip = (g.userAnswer && u.snippet && !hl.matchedNums.has(num))
+            ? '<span class="eb-unmatched-tip">（原句未直接比對到此片段）</span>' : '';
+          return `
+            <div class="eb-sub-err sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''}">
+              <div class="eb-card-top">
+                <div class="eb-badges">
+                  <span class="eb-num-dot is-usage">${num}</span>
+                  <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+                  <span class="eb-badge-sev ${esc(u.severity)}">${sev.label}</span>
+                  ${u.deduct > 0 ? `<span class="eb-badge-deduct">-${Number(u.deduct).toFixed(u.deduct % 1 ? 1 : 0)}分</span>` : ''}
+                  <span class="badge ${u.count >= 3 ? 'badge-l3' : 'badge-l2'}">×${u.count}</span>
+                  <span class="eb-badge-due ${due.cls}">${esc(due.text)}</span>
+                  ${unMatchedTip}
+                </div>
+                <div class="eb-card-btns">
+                  <button type="button" class="eb-icon-btn eb-btn-plus" data-plus-u="${esc(u.id)}" title="再錯一次（次數+1 並排入今日複習）">+1</button>
+                  <button type="button" class="eb-icon-btn" data-edit-u="${esc(u.id)}" title="編輯這筆錯題">編</button>
+                  <button type="button" class="eb-icon-btn eb-btn-del" data-del-u="${esc(u.id)}" title="刪除">刪</button>
+                </div>
+              </div>
+              ${u.snippet ? `<div class="strip-wrong">${esc(u.snippet)}</div>` : ''}
+              <div class="strip-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
+                <span class="right-text">${esc(u.correction)}</span>
+                <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+              </div>
+              <div class="srs-row">
+                <span class="faint">掌握度：</span>
+                <button type="button" class="srs-btn ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">還不熟 (1天)</button>
+                <button type="button" class="srs-btn ${u.srs === 'mid' ? 'active-mid' : ''}" data-srs="${esc(u.id)}|mid">有點印象 (3天)</button>
+                <button type="button" class="srs-btn ${u.srs === 'done' ? 'active-done' : ''}" data-srs="${esc(u.id)}|done">已精通 (${doneIv}天)</button>
+              </div>
+              <textarea class="note-textarea" data-unote="${esc(u.id)}" placeholder="寫下文法提示或記憶口訣…">${esc(u.note || '')}</textarea>
+            </div>`;
+        }).join('');
+
+        const typoSubHtml = g.typos.map((t, i) => `
+          <div class="eb-typo-chip">
+            <span class="eb-num-dot is-typo">${g.items.length + i + 1}</span>
+            ${t.wrong ? `<s class="eb-typo-wrong">${esc(t.wrong)}</s> →` : ''}
+            <strong>${esc(t.correct)}</strong>
+            ${t.meaning ? `<span class="muted">${esc(t.meaning)}</span>` : ''}
+            <button type="button" class="speaker-btn" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+          </div>`).join('');
+
+        const histHtml = g.logs.length > 1 ? `
+          <details class="eb-ctx-details">
+            <summary>歷次作答與得分紀錄（共 ${g.logs.length} 次）</summary>
+            <div class="eb-hist-list">
+              ${g.logs.map(l => `
+                <div class="eb-hist-item">
+                  <span class="faint">${formatShortDate(l.importedAt)}｜${l.score ?? '-'} / ${l.maxScore || 4}</span>
+                  <div>${esc(l.userAnswer || '')}</div>
+                  ${l.corrected ? `<div class="muted">→ ${esc(l.corrected)}</div>` : ''}
+                </div>`).join('')}
+            </div>
+          </details>` : '';
+
+        return `
+          <details class="eb-sent-card" data-sent-key="${esc(g.key)}" ${isOpen ? 'open' : ''}>
+            <summary class="eb-sent-summary">
+              <div class="eb-sent-head">
+                <div class="eb-badges">
+                  ${lvBadge}
+                  ${g.unit ? `<span class="badge badge-topic">${esc(g.unit)}</span>` : ''}
+                  ${scoreTxt ? `<span class="eb-score-pill">${esc(scoreTxt)}</span>` : ''}
+                  <span class="eb-err-count">共 ${g.items.length + g.typos.length} 個錯點（用法 ${g.items.length}${g.typos.length ? ` · 拼字 ${g.typos.length}` : ''}）</span>
+                  ${dueCnt ? `<span class="eb-badge-due is-due">待複習 ${dueCnt}</span>` : ''}
+                </div>
+                <div class="eb-card-btns">${retryBtn}</div>
+              </div>
+              <div class="eb-sent-zh">${esc(g.zh || '（手動新增項目）')}</div>
+            </summary>
+            <div class="eb-sent-body">
+              ${hl.html ? `<div class="eb-sent-orig"><span class="eb-sec-label">你的作答</span><div class="eb-ctx-sentence">${hl.html}</div></div>` : ''}
+              ${versions.length ? `
+                <div class="eb-ver-wrap">
+                  <div class="eb-ver-tabs">
+                    ${versions.map(v => `<button type="button" class="eb-ver-tab ${v.k === activeVer ? 'active' : ''}" data-ver-key="${esc(g.key)}" data-ver-k="${v.k}">${v.label}</button>`).join('')}
+                  </div>
+                  ${versions.map(v => `
+                    <div class="eb-ver-panel strip-right ${v.k === activeVer ? 'is-shown' : ''} ${shouldMask ? 'masked' : ''}" data-ver-panel="${esc(g.key)}|${v.k}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
+                      <span class="right-text">${esc(v.text)}</span>
+                      <button type="button" class="speaker-btn" data-speak="${esc(v.text)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+                    </div>`).join('')}
+                </div>` : ''}
+              ${g.hiddenSiblingCount ? `<div class="eb-hidden-note">另有 ${g.hiddenSiblingCount} 筆同句錯題被目前篩選隱藏</div>` : ''}
+              <div class="eb-sub-list">${usageSubHtml}</div>
+              ${typoSubHtml ? `<div class="eb-typo-row">${typoSubHtml}</div>` : ''}
+              ${histHtml}
+            </div>
+          </details>`;
+      }).join('');
     } else {
       const map = new Map();
       list.forEach(u => {
@@ -854,6 +1204,32 @@
           it.updatedAt = Date.now();
           bridge.scheduleSave(400);
         }
+      });
+    });
+    container.querySelectorAll('.eb-btn-retry').forEach(b => {
+      b.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (bridge.jumpToQuestion) {
+          bridge.jumpToQuestion(b.dataset.retryQ, { zh: b.dataset.retryZh, clearDraft: true });
+        }
+      });
+    });
+    container.querySelectorAll('.eb-sent-card').forEach(d => {
+      d.addEventListener('toggle', () => {
+        sentenceOpenState.set(d.dataset.sentKey, d.open);
+        if (d.open) autoResizeAllNotes();
+      });
+    });
+    container.querySelectorAll('.eb-ver-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const gKey = tab.dataset.verKey;
+        const ver = tab.dataset.verK;
+        sentenceActiveVer.set(gKey, ver);
+        const card = tab.closest('.eb-sent-card');
+        if (!card) return;
+        card.querySelectorAll('.eb-ver-tab').forEach(x => x.classList.toggle('active', x.dataset.verK === ver));
+        card.querySelectorAll('.eb-ver-panel').forEach(p => p.classList.toggle('is-shown', p.dataset.verPanel === `${gKey}|${ver}`));
       });
     });
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(autoResizeAllNotes);
@@ -1548,6 +1924,7 @@
     if (initialized) return;
     if (!ensureEnhancedDOM()) return;
     if (!B()) return;
+    ensureSentenceGroupOption();
     initialized = true;
     bindEvents();
   }
