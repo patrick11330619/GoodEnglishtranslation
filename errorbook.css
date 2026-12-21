@@ -498,13 +498,119 @@
   color: var(--success);
 }
 
-/* Note Textarea Polish */
+/* Note Textarea Polish (auto-grow) */
 #view-errors .note-textarea {
+  width: 100%;
+  box-sizing: border-box;
   margin-top: 7px;
-  min-height: 38px;
+  min-height: 40px;
+  max-height: 260px;
+  padding: 7px 10px;
   font-size: 0.82rem;
-  line-height: 1.45;
-  resize: vertical;
+  line-height: 1.48;
+  overflow-y: auto;
+  resize: none;
+}
+
+/* Collapsible Original Sentence & Error Highlight */
+.eb-ctx-details {
+  margin-top: 7px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 0.81rem;
+  color: var(--text-muted);
+}
+.eb-ctx-details summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+}
+.eb-ctx-details summary::-webkit-details-marker {
+  display: none;
+}
+.eb-ctx-details summary::before {
+  content: "▸";
+  font-size: 0.78rem;
+}
+.eb-ctx-details[open] summary::before {
+  content: "▾";
+}
+.eb-ctx-body {
+  padding: 7px 10px 9px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.eb-ctx-sentence {
+  font-family: var(--font-en);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.eb-ctx-tip {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.eb-ctx-tip s {
+  color: var(--danger);
+  font-family: var(--font-en);
+}
+.eb-err-mark {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-bottom: 2px solid var(--danger);
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 700;
+}
+
+/* Typo Card Meaning & POS */
+.eb-typo-meaning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Mobile Compact Header Badges & Actions */
+@media (max-width: 560px) {
+  .eb-card-top {
+    gap: 5px;
+    margin-bottom: 5px;
+  }
+  .eb-badges {
+    gap: 4px;
+  }
+  .eb-card-btns {
+    gap: 3px;
+  }
+  .eb-icon-btn {
+    min-height: 26px;
+    padding: 1px 6px;
+    font-size: 0.71rem;
+  }
+  .eb-badge-sev,
+  .eb-badge-due {
+    padding: 1px 6px;
+    font-size: 0.67rem;
+  }
+  .eb-badge-deduct {
+    padding: 1px 5px;
+    font-size: 0.67rem;
+  }
 }
 
 /* Group Accordion */

@@ -365,10 +365,16 @@
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text-muted);
-      font-size: 0.85rem;
+      line-height: 0;
       cursor: pointer;
       touch-action: manipulation;
       flex-shrink: 0;
+    }
+    .speaker-btn svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+      pointer-events: none;
     }
     .speaker-btn:active { background: var(--primary-soft); color: var(--primary); }
 
@@ -884,8 +890,89 @@
 
     .drill-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 90; display: none; flex-direction: column; height: 100dvh; }
     .drill-overlay.open { display: flex; }
-    .drill-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 290px; }
-    .drill-card { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-md); text-align: center; }
+    .drill-body {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 14px 14px calc(var(--drill-kb-pad, 250px) + 14px);
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    }
+    .drill-card {
+      width: 100%; max-width: 520px; margin: auto 0;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg); padding: 18px 16px;
+      box-shadow: var(--shadow-md); text-align: center;
+    }
+    .drill-meta-row {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 4px;
+    }
+    .drill-meaning-text {
+      font-size: 1.18rem; font-weight: 800; color: var(--text);
+      line-height: 1.35; overflow-wrap: anywhere;
+    }
+    .drill-meaning-text.is-empty {
+      font-size: 0.94rem; font-weight: 600; color: var(--text-muted);
+    }
+    .drill-submeta {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      flex-wrap: wrap; margin-bottom: 8px; font-size: 0.78rem; color: var(--text-muted);
+    }
+    .drill-link-btn {
+      border: none; background: none; padding: 1px 4px;
+      color: var(--primary); font-size: 0.78rem; font-weight: 700;
+      cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+    }
+    .drill-meaning-editor {
+      display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center;
+      margin: 6px 0 10px; padding: 8px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .drill-meaning-editor .input {
+      padding: 6px 9px; font-size: 14px; min-height: 36px;
+    }
+    .drill-ctx-details {
+      margin: 0 0 10px; text-align: left;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; font-size: 0.8rem; color: var(--text-muted);
+    }
+    .drill-ctx-details summary {
+      cursor: pointer; padding: 6px 10px; font-weight: 700;
+      color: var(--text-muted); list-style: none; display: flex; align-items: center; gap: 4px;
+    }
+    .drill-ctx-details summary::-webkit-details-marker { display: none; }
+    .drill-ctx-details summary::before { content: "▸"; }
+    .drill-ctx-details[open] summary::before { content: "▾"; }
+    .drill-ctx-body {
+      padding: 6px 10px 8px; line-height: 1.5; border-top: 1px dashed var(--border);
+      overflow-wrap: anywhere;
+    }
+    #drill-hint-mask {
+      font-family: var(--font-mono); font-size: 1.3rem; letter-spacing: 0.1em;
+      color: var(--grammar); margin-bottom: 12px; font-weight: 700;
+      line-height: 1.45; overflow-wrap: anywhere; word-break: break-word;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px;
+    }
+    #drill-hint-mask.mask-md { font-size: 1.08rem; letter-spacing: 0.08em; }
+    #drill-hint-mask.mask-sm { font-size: 0.92rem; letter-spacing: 0.05em; }
+    #drill-hint-mask.mask-xs { font-size: 0.8rem; letter-spacing: 0.03em; }
+    #drill-hint-mask .mask-word { white-space: nowrap; }
+    #drill-hint-mask .mask-word.allow-break { white-space: normal; word-break: break-all; }
+    #drill-editor {
+      min-height: 54px; text-align: center; font-size: 1.25rem; font-weight: 600;
+      border-color: var(--primary); overflow-wrap: anywhere; word-break: break-word;
+      line-height: 1.35; display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    }
+    .batch-export-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px;
+    }
+    @media (max-width: 400px) {
+      .batch-export-grid { grid-template-columns: 1fr; }
+    }
+    .batch-export-grid .btn { justify-content: center; white-space: nowrap; }
+    .ai-file-status {
+      margin-top: 6px; padding: 5px 9px; border-radius: 8px;
+      background: var(--primary-soft); color: var(--primary);
+      font-size: 0.78rem; font-weight: 600; display: none;
+    }
 
     .toast {
       position: fixed; top: calc(58px + var(--safe-top)); left: 50%;
@@ -911,7 +998,7 @@
       .print-right { color: #1b4332; font-weight: bold; }
     }
   </style>
-  <link rel="stylesheet" href="errorbook.css" />
+  <link rel="stylesheet" href="errorbook.css?v=20261221" />
 </head>
 <body>
   <div class="app-shell">
@@ -1102,18 +1189,30 @@
             <h2 class="card-title">待批改籃（<span id="batch-q-count">0</span> 題）</h2>
             <button class="btn btn-sm btn-danger" id="btn-clear-batch">清空籃子</button>
           </div>
-          <p class="muted" style="margin:0 0 8px;">一次累積 4～8 句打包送批，AI 抓錯更準也更省時間。回傳 JSON 貼回下方即可自動歸檔成績與錯題！</p>
+          <p class="muted" style="margin:0 0 8px;">一次累積 4～8 句打包送批，AI 抓錯更準也更省時間。可複製指令，或直接下載檔案丟給 AI 批改，再把回傳檔上傳匯入！</p>
           <div class="setting-row" style="padding:6px 0 8px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); margin-bottom:10px;">
             <div class="setting-info"><strong>加入待批改後自動跳下一題</strong><span>連寫多句最順手</span></div>
             <label class="switch"><input type="checkbox" id="chk-auto-next-batch" /><span class="slider"></span></label>
           </div>
           <div id="batch-queue-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
           <button class="btn btn-primary" id="btn-copy-batch-prompt" style="width:100%;">一鍵複製批次 AI 精批指令</button>
+          <div class="batch-export-grid">
+            <button type="button" class="btn btn-sm btn-soft" id="btn-dl-batch-txt">下載指令 (.txt)</button>
+            <button type="button" class="btn btn-sm btn-soft" id="btn-dl-batch-md">下載指令 (.md)</button>
+            <button type="button" class="btn btn-sm" id="btn-dl-batch-json">下載資料 (.json)</button>
+          </div>
         </div>
 
         <div class="card">
-          <h2 class="card-title" style="margin-bottom:6px;">貼回並匯入 AI 批改結果 JSON</h2>
-          <textarea class="textarea" id="ai-import-input" placeholder='貼上 AI 回傳的 JSON 陣列（自動忽略 ```json 外框與前後文字）'></textarea>
+          <div class="card-header" style="margin-bottom:6px;">
+            <h2 class="card-title">匯入 AI 批改結果（貼上或上傳檔案）</h2>
+            <label class="btn btn-sm btn-soft" style="cursor:pointer;">
+              上傳回傳檔
+              <input type="file" id="ai-import-file" accept=".json,.txt,.md,application/json,text/plain,text/markdown" style="display:none;" />
+            </label>
+          </div>
+          <textarea class="textarea" id="ai-import-input" placeholder='貼上 AI 回傳內容，或點右上「上傳回傳檔」（支援 .json / .txt / .md，會自動移除 ```json 外框）'></textarea>
+          <div id="ai-import-file-status" class="ai-file-status"></div>
           <div class="btn-row" style="margin-top:8px; justify-content:space-between;">
             <button class="btn btn-sm" id="btn-clear-ai-input">清空</button>
             <button class="btn btn-grammar" id="btn-parse-ai-json">解析並預覽</button>
@@ -1307,17 +1406,28 @@
     <div class="drill-body">
       <div class="drill-card">
         <div class="faint" id="drill-streak-info" style="margin-bottom:6px;">連對 2 次即解除地雷</div>
-        <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;">
-          <span id="drill-context" class="muted"></span>
-          <button class="speaker-btn" id="btn-drill-speak" title="朗讀單字">🔊</button>
+        <div class="drill-meta-row">
+          <span id="drill-meaning" class="drill-meaning-text"></span>
+          <button type="button" class="speaker-btn" id="btn-drill-speak" title="朗讀單字" aria-label="朗讀單字"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg></button>
         </div>
-        <div id="drill-hint-mask" style="font-family:var(--font-mono); font-size:1.35rem; letter-spacing:0.12em; color:var(--grammar); margin-bottom:12px; font-weight:700;"></div>
-        <div id="drill-editor" class="custom-editor" style="min-height:58px; text-align:center; font-size:1.35rem; font-weight:600; border-color:var(--primary);"></div>
-        <div id="drill-feedback" style="margin-top:10px; min-height:24px; font-weight:700;"></div>
+        <div id="drill-submeta" class="drill-submeta"></div>
+        <div id="drill-meaning-editor" class="drill-meaning-editor" style="display:none;">
+          <input class="input" id="drill-edit-meaning" placeholder="中文詞義（如：絕種）" style="flex:1; min-width:130px;" />
+          <input class="input" id="drill-edit-pos" placeholder="詞性（如：n.）" style="width:92px;" />
+          <button type="button" class="btn btn-sm btn-primary" id="btn-drill-save-meaning">儲存</button>
+          <button type="button" class="btn btn-sm" id="btn-drill-cancel-meaning">取消</button>
+        </div>
+        <details id="drill-ctx-details" class="drill-ctx-details" style="display:none;">
+          <summary id="drill-ctx-summary">展開查看原句</summary>
+          <div id="drill-ctx-body" class="drill-ctx-body"></div>
+        </details>
+        <div id="drill-hint-mask"></div>
+        <div id="drill-editor" class="custom-editor"></div>
+        <div id="drill-feedback" style="margin-top:10px; min-height:24px; font-weight:700; line-height:1.45;"></div>
         <div class="btn-row" style="justify-content:center; margin-top:12px;">
-          <button class="btn btn-sm btn-amber" id="btn-drill-hint">顯示提示</button>
-          <button class="btn btn-primary" id="btn-drill-check">檢查拼字</button>
-          <button class="btn btn-soft" id="btn-drill-next" style="display:none;">下一字</button>
+          <button type="button" class="btn btn-sm btn-amber" id="btn-drill-hint">顯示提示</button>
+          <button type="button" class="btn btn-primary" id="btn-drill-check">檢查拼字</button>
+          <button type="button" class="btn btn-soft" id="btn-drill-next" style="display:none;">下一字</button>
         </div>
       </div>
     </div>
@@ -1398,12 +1508,13 @@
         return {
           version: 3,
           questions: [],       // Strictly EMPTY initially
-          typos: {},           // lower(correct) -> { correct, wrongForms:{}, totalMistakes, correctStreak, status, context, note }
-          usages: [],          // { id, qId, zh, unit, category, snippet, correction, note, count, srs:'hard'|'mid'|'done', updatedAt }
+          typos: {},           // lower(correct) -> { correct, wrongForms:{}, totalMistakes, correctStreak, status, meaning, pos, context, note }
+          usages: [],          // { id, qId, zh, unit, category, snippet, correction, userAnswer, note, count, srs:'hard'|'mid'|'done', updatedAt }
           history: [],
           aiQueue: [],         // { id, zh, answer, userAnswer, addedAt }
-          aiLogs: [],          // { uid, id, zh, batchId, score, maxScore, studentAnswer, corrected, polished, summary, typos, usages, importedAt }
+          aiLogs: [],          // { uid, id, zh, batchId, score, maxScore, userAnswer, corrected, polished, summary, typos, usages, importedAt }
           aiFingerprints: {},
+          lastBatchExport: null, // { batchId, ids, exportedAt }
           drafts: {},
           activityDays: {},    // YYYY-MM-DD -> count
           shuffleBag: { key: '', queue: [], index: 0 },
@@ -1428,6 +1539,7 @@
       function escHtml(s) {
         return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
+      const SPEAKER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
       function isExamTag(t) { return /\d{2,3}\s*學測/.test(String(t || '')); }
       function isGrammarTag(t) { return GRAMMAR_KEYWORDS.some(k => String(t || '').includes(k)); }
       function isUnitTag(t) { return /^Unit\s*\d+/i.test(String(t || '').trim()) || /^p\.?\s*\d+/i.test(String(t || '').trim()); }
@@ -1510,6 +1622,8 @@
                 totalMistakes: Number(t?.totalMistakes) || 0,
                 correctStreak: Number(t?.correctStreak) || 0,
                 status: t?.status === 'cleared' ? 'cleared' : 'danger',
+                meaning: t?.meaning || '',
+                pos: t?.pos || '',
                 context: t?.context || '',
                 note: t?.note || '',
                 severity: (t?.severity === 'high' || t?.severity === 'mid' || t?.severity === 'low')
@@ -1536,6 +1650,7 @@
                     category: u.category || '其他',
                     snippet: u.snippet || '',
                     correction: u.correction || '',
+                    userAnswer: u.userAnswer || '',
                     note: u.note || '',
                     count: cnt,
                     srs: u.srs || (u.status === 'resolved' ? 'done' : 'hard'),
@@ -1552,6 +1667,7 @@
             aiQueue: Array.isArray(p.aiQueue || p.pendingBatch) ? (p.aiQueue || p.pendingBatch) : [],
             aiLogs: Array.isArray(p.aiLogs || p.aiHistory) ? (p.aiLogs || p.aiHistory) : [],
             aiFingerprints: p.aiFingerprints && typeof p.aiFingerprints === 'object' ? p.aiFingerprints : {},
+            lastBatchExport: p.lastBatchExport && Array.isArray(p.lastBatchExport.ids) ? p.lastBatchExport : null,
             drafts: p.drafts && typeof p.drafts === 'object' ? p.drafts : {},
             activityDays: p.activityDays || p.dailyStats || {},
             shuffleBag: p.shuffleBag && Array.isArray(p.shuffleBag.queue) ? p.shuffleBag : { key: '', queue: [], index: 0 },
@@ -1620,6 +1736,8 @@
       let drillQueue = [];
       let drillIdx = 0;
       let drillShowAnswer = false;
+      let drillChecked = false;
+      let drillHintUsed = false;
 
       // Import preview cache
       let aiPreviewItems = [];
@@ -1989,8 +2107,10 @@
         if (act === 'right') { st.caret = Math.min(st.text.length, st.caret + 1); updateEditorDOM(targetKey); return; }
         if (act === 'newline') { insertChar(targetKey, '\n', useKbId); return; }
         if (act === 'enter') {
-          if (targetKey === 'drill') checkDrillWord();
-          else gradeCurrentGroup();
+          if (targetKey === 'drill') {
+            if (drillChecked) advanceDrill();
+            else checkDrillWord();
+          } else gradeCurrentGroup();
         }
       }
 
@@ -2023,8 +2143,16 @@
         const h = dock && !dock.classList.contains('hidden') ? dock.offsetHeight : 0;
         document.documentElement.style.setProperty('--kb-pad-bottom', `${h + 10}px`);
       }
+      function syncDrillKeyboardLift() {
+        const dock = document.getElementById('drill-kb-dock');
+        const ov = document.getElementById('drill-overlay');
+        const h = dock && ov && ov.classList.contains('open') ? dock.offsetHeight : 0;
+        document.documentElement.style.setProperty('--drill-kb-pad', `${h > 0 ? h : 250}px`);
+      }
       if (typeof ResizeObserver !== 'undefined') {
         new ResizeObserver(syncKeyboardLift).observe(document.getElementById('practice-kb-dock'));
+        const drillDockEl = document.getElementById('drill-kb-dock');
+        if (drillDockEl) new ResizeObserver(syncDrillKeyboardLift).observe(drillDockEl);
       }
 
       // Physical Hardware Keyboard Detection
@@ -2143,8 +2271,13 @@
           return !lowerUser.includes(l) && !typos.some(t => t.r.toLowerCase() === l);
         });
         (q.pitfalls || []).forEach(pf => {
-          try { if (new RegExp(pf.match, 'i').test(userText)) pitfallsHit.push(pf); }
-          catch (_) { if (lowerUser.includes(pf.match.toLowerCase())) pitfallsHit.push(pf); }
+          try {
+            const m = userText.match(new RegExp(pf.match, 'i'));
+            if (m) pitfallsHit.push({ ...pf, matched: m[0] });
+          } catch (_) {
+            const idx = lowerUser.indexOf(pf.match.toLowerCase());
+            if (idx !== -1) pitfallsHit.push({ ...pf, matched: userText.slice(idx, idx + pf.match.length) });
+          }
         });
         const punctMiss = userText.length > 0 && !/[.!?]$/.test(userText);
 
@@ -2158,7 +2291,7 @@
       /* =================================================================
          7. Data Mutators (Typos & Usages)
          ================================================================= */
-      function recordTypo(wrong, correct, context = '', note = '') {
+      function recordTypo(wrong, correct, context = '', note = '', meaning = '', pos = '') {
         if (!correct) return;
         const k = String(correct).trim().toLowerCase();
         const now = Date.now();
@@ -2168,6 +2301,8 @@
           totalMistakes: 0,
           correctStreak: 0,
           status: 'danger',
+          meaning: '',
+          pos: '',
           context: '',
           note: '',
           severity: 'low',
@@ -2180,19 +2315,24 @@
         if (wrong) ex.wrongForms[wrong] = (ex.wrongForms[wrong] || 0) + 1;
         if (context && !ex.context) ex.context = context;
         if (note && !ex.note) ex.note = note;
+        if (meaning && !ex.meaning) ex.meaning = String(meaning).trim();
+        if (pos && !ex.pos) ex.pos = String(pos).trim();
         ex.nextReviewAt = now;
         ex.updatedAt = now;
         state.typos[k] = ex;
       }
-      function recordUsage({ qId, zh, unit, category, snippet, correction, note = '', severity, deduct, lastReviewedAt = null, nextReviewAt = null }) {
+      function recordUsage({ qId, zh, unit, category, snippet, correction, note = '', severity, deduct, userAnswer = '', lastReviewedAt = null, nextReviewAt = null }) {
         if (!correction) return;
         const now = Date.now();
+        const cleanUa = String(userAnswer || '').trim();
         const safeDed = (deduct !== undefined && !Number.isNaN(Number(deduct))) ? Math.max(0, Math.min(4, Math.round(Number(deduct) * 2) / 2)) : 0.5;
         const ex = state.usages.find(u => u.zh === zh && u.correction === correction && u.category === category);
         if (ex) {
           ex.count = (Number(ex.count) || 1) + 1;
           ex.srs = 'hard';
           if (note && !ex.note) ex.note = note;
+          if (snippet && !ex.snippet) ex.snippet = snippet;
+          if (cleanUa && (!ex.userAnswer || cleanUa !== ex.userAnswer)) ex.userAnswer = cleanUa;
           if (deduct !== undefined && !Number.isNaN(Number(deduct))) ex.deduct = safeDed;
           if (severity === 'high' || severity === 'mid' || severity === 'low') ex.severity = severity;
           else if (ex.count >= 3) ex.severity = 'high';
@@ -2211,6 +2351,7 @@
             category: category || '其他',
             snippet: snippet || '',
             correction,
+            userAnswer: cleanUa,
             note,
             count: 1,
             srs: 'hard',
@@ -2415,7 +2556,7 @@
                 <span class="pos-badge ${getPosBadgeClass(k.pos)}">${escHtml(k.pos || 'word')}</span>
                 <span class="hint-en">${escHtml(mask(k.en))}</span>
                 <span class="muted">${escHtml(k.zh)}</span>
-                <button class="speaker-btn" data-speak="${escHtml(k.en)}" title="朗讀">🔊</button>
+                <button class="speaker-btn" data-speak="${escHtml(k.en)}" title="朗讀" aria-label="朗讀">${SPEAKER_SVG}</button>
               </div>`).join('');
             return `
               <div style="${i > 0 ? 'margin-top:8px; padding-top:6px; border-top:1px solid var(--border);' : ''}">
@@ -2449,7 +2590,7 @@
             <div style="${i > 0 ? 'margin-top:8px; padding-top:6px; border-top:1px dashed var(--success-border);' : ''}">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                 <strong style="font-family:var(--font-en);">${escHtml(q.answer)}</strong>
-                <button class="speaker-btn" data-speak="${escHtml(q.answer)}">🔊</button>
+                <button class="speaker-btn" data-speak="${escHtml(q.answer)}" title="朗讀" aria-label="朗讀">${SPEAKER_SVG}</button>
               </div>
               ${(q.altAnswers || []).length ? `<div class="muted" style="margin-top:3px;">其他寫法：${q.altAnswers.map(escHtml).join(' / ')}</div>` : ''}
               ${q.explanation ? (q.explanation.startsWith('[待核對]')
@@ -2481,10 +2622,18 @@
             q.stats.attempts = n;
             q.stats.bestScore = Math.max(q.stats.bestScore || 0, res.score);
             state.activityDays[todayKey()] = (state.activityDays[todayKey()] || 0) + 1;
-            res.typos.forEach(t => recordTypo(t.u, t.r, q.zh));
+            res.typos.forEach(t => {
+              const targetNorm = normalizeWordForCompare(t.r);
+              const kw = (q.keywords || []).find(k => {
+                const enNorm = normalizeWordForCompare(k.en);
+                if (enNorm === targetNorm) return true;
+                return String(k.en || '').toLowerCase().split(/[\s-]+/).some(w => normalizeWordForCompare(w) === targetNorm);
+              });
+              recordTypo(t.u, t.r, q.zh, '', kw ? kw.zh : '', kw ? kw.pos : '');
+            });
             const unit = (q.tags || []).find(isUnitTag) || '';
-            res.missKws.forEach(k => recordUsage({ qId: q.id, zh: q.zh, unit, category: '漏字', snippet: txt, correction: `${k.en} (${k.zh || ''})` }));
-            res.pitfallsHit.forEach(p => recordUsage({ qId: q.id, zh: q.zh, unit, category: '搭配詞', snippet: p.match, correction: p.message }));
+            res.missKws.forEach(k => recordUsage({ qId: q.id, zh: q.zh, unit, category: '漏字', snippet: '', correction: k.zh ? `${k.en} (${k.zh})` : k.en, userAnswer: txt }));
+            res.pitfallsHit.forEach(p => recordUsage({ qId: q.id, zh: q.zh, unit, category: '搭配詞', snippet: p.matched || p.match, correction: p.message, userAnswer: txt }));
           }
         });
         commitSave();
@@ -2511,7 +2660,7 @@
               </div>
               <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.86rem;">
                 <span><strong>參考：</strong><span style="font-family:var(--font-en);">${escHtml(res.bestRef)}</span></span>
-                <button class="speaker-btn" data-speak="${escHtml(res.bestRef)}">🔊</button>
+                <button class="speaker-btn" data-speak="${escHtml(res.bestRef)}" title="朗讀" aria-label="朗讀">${SPEAKER_SVG}</button>
               </div>
               <ul class="issue-list">
                 ${res.typos.map(t => `<li class="issue-item danger"><span><strong>拼字：</strong><code>${escHtml(t.u)}</code> → <code>${escHtml(t.r)}</code></span><span>-0.5</span></li>`).join('')}
@@ -2526,7 +2675,10 @@
         card.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
         document.getElementById('btn-copy-this-ai').addEventListener('click', () => {
           const items = results.map(({ q, res }) => ({ id: q.id, zh: q.zh, answer: q.answer, userAnswer: res.userText }));
-          copyText(buildBatchPrompt(items, makeBatchId()), '已複製 AI 精批指令（可直接貼回匯入）');
+          const bid = makeBatchId();
+          state.lastBatchExport = { batchId: bid, ids: items.map(x => x.id), exportedAt: Date.now() };
+          scheduleSave(200);
+          copyText(buildBatchPrompt(items, bid), '已複製 AI 精批指令（可直接貼回匯入）');
         });
       }
 
@@ -2605,44 +2757,194 @@
       }
 
       /* Flash Retest Drill */
+      function resolveTypoMeta(it) {
+        const directMeaning = String(it?.meaning || '').trim();
+        const directPos = String(it?.pos || '').trim();
+        if (directMeaning) return { meaning: directMeaning, pos: directPos, inferred: false };
+        const targetNorm = normalizeWordForCompare(it?.correct || '');
+        if (!targetNorm) return { meaning: '', pos: directPos, inferred: false };
+        const exactMatchQ = it?.context ? state.questions.find(q => q.zh === it.context) : null;
+        const searchPool = exactMatchQ ? [exactMatchQ, ...state.questions.filter(q => q !== exactMatchQ)] : state.questions;
+        for (const q of searchPool) {
+          for (const kw of (q.keywords || [])) {
+            const enClean = String(kw.en || '').trim();
+            if (!enClean || !kw.zh) continue;
+            if (normalizeWordForCompare(enClean) === targetNorm) {
+              return { meaning: String(kw.zh).trim(), pos: directPos || String(kw.pos || '').trim(), inferred: true };
+            }
+          }
+        }
+        return { meaning: '', pos: directPos, inferred: false };
+      }
+
+      function renderDrillMask(word, showFull) {
+        const el = document.getElementById('drill-hint-mask');
+        if (!el) return;
+        const clean = String(word || '').trim();
+        const len = clean.length;
+        el.classList.remove('mask-md', 'mask-sm', 'mask-xs');
+        if (len >= 24) el.classList.add('mask-xs');
+        else if (len >= 16) el.classList.add('mask-sm');
+        else if (len >= 11) el.classList.add('mask-md');
+        if (showFull) {
+          el.textContent = clean;
+          return;
+        }
+        const parts = clean.split(/\s+/).filter(Boolean);
+        el.innerHTML = parts.map(part => {
+          const chars = Array.from(part);
+          let revealedFirst = false;
+          const masked = chars.map(ch => {
+            if (!revealedFirst && /[A-Za-z0-9]/.test(ch)) {
+              revealedFirst = true;
+              return ch;
+            }
+            if (ch === '-' || ch === "'" || ch === '’') return ch;
+            return '_';
+          }).join(' ');
+          const allowBreak = chars.length >= 16 ? ' allow-break' : '';
+          return `<span class="mask-word${allowBreak}">${escHtml(masked)}</span>`;
+        }).join('');
+      }
+
+      function renderDrillPromptMeta(it) {
+        const meta = resolveTypoMeta(it);
+        const meaningEl = document.getElementById('drill-meaning');
+        const subEl = document.getElementById('drill-submeta');
+        const detEl = document.getElementById('drill-ctx-details');
+        const sumEl = document.getElementById('drill-ctx-summary');
+        const bodyEl = document.getElementById('drill-ctx-body');
+
+        const clean = String(it.correct || '').trim();
+        const words = clean.split(/\s+/).filter(Boolean);
+        const letterCount = (clean.match(/[A-Za-z0-9]/g) || []).length;
+        const lenText = words.length > 1 ? `${words.length} 字 · ${letterCount} 個字母` : `${letterCount} 個字母`;
+
+        if (meta.meaning) {
+          meaningEl.classList.remove('is-empty');
+          meaningEl.textContent = meta.meaning;
+          subEl.innerHTML = `
+            ${meta.pos ? `<span class="badge badge-grammar" style="padding:1px 6px; font-size:0.7rem;">${escHtml(meta.pos)}</span>` : ''}
+            <span>${escHtml(lenText)}</span>
+            <button type="button" class="drill-link-btn" id="btn-drill-edit-meaning">${meta.inferred ? '確認／修改詞義' : '編輯詞義'}</button>`;
+        } else {
+          meaningEl.classList.add('is-empty');
+          meaningEl.textContent = '尚未設定此單字的中文詞義';
+          subEl.innerHTML = `
+            ${meta.pos ? `<span class="badge badge-grammar" style="padding:1px 6px; font-size:0.7rem;">${escHtml(meta.pos)}</span>` : ''}
+            <span>${escHtml(lenText)}</span>
+            <button type="button" class="drill-link-btn" id="btn-drill-edit-meaning">補填詞義</button>`;
+        }
+        const editBtn = document.getElementById('btn-drill-edit-meaning');
+        if (editBtn) {
+          editBtn.addEventListener('click', () => {
+            const box = document.getElementById('drill-meaning-editor');
+            document.getElementById('drill-edit-meaning').value = it.meaning || meta.meaning || '';
+            document.getElementById('drill-edit-pos').value = it.pos || meta.pos || '';
+            box.style.display = 'flex';
+            document.getElementById('drill-edit-meaning').focus();
+          });
+        }
+
+        const hasCtx = !!String(it.context || '').trim() && String(it.context).trim() !== meta.meaning;
+        const hasNote = !!String(it.note || '').trim();
+        if (hasCtx || hasNote) {
+          detEl.style.display = 'block';
+          detEl.open = false;
+          sumEl.textContent = hasCtx && hasNote ? '展開查看原句與提醒' : hasCtx ? '展開查看原句' : '展開查看提醒';
+          const parts = [];
+          if (hasCtx) parts.push(`<div><strong>原句：</strong>${escHtml(it.context)}</div>`);
+          if (hasNote) parts.push(`<div${hasCtx ? ' style="margin-top:4px;"' : ''}><strong>提醒：</strong>${escHtml(it.note)}</div>`);
+          bodyEl.innerHTML = parts.join('');
+        } else {
+          detEl.style.display = 'none';
+          detEl.open = false;
+        }
+      }
+
       function startDrill() {
         const list = Object.values(state.typos).filter(t => t.status !== 'cleared').sort((a, b) => b.totalMistakes - a.totalMistakes);
         if (!list.length) { showToast('危險區沒有待重測的單字！'); return; }
         drillQueue = list; drillIdx = 0; activeEditorKey = 'drill';
         document.getElementById('drill-overlay').classList.add('open');
+        setTimeout(syncDrillKeyboardLift, 30);
         loadDrillWord();
       }
       function loadDrillWord() {
         const it = drillQueue[drillIdx]; if (!it) { closeDrill(); return; }
-        drillShowAnswer = false; editors.drill.text = ''; editors.drill.caret = 0;
+        drillShowAnswer = false;
+        drillChecked = false;
+        drillHintUsed = false;
+        editors.drill.text = ''; editors.drill.caret = 0;
+        document.getElementById('drill-meaning-editor').style.display = 'none';
         document.getElementById('drill-counter').textContent = `${drillIdx + 1} / ${drillQueue.length}`;
         document.getElementById('drill-streak-info').textContent = `目前連對 ${it.correctStreak || 0}/2（連對 2 次移出危險區）`;
-        document.getElementById('drill-context').textContent = it.context || it.note || '請拼出此易錯單字';
-        document.getElementById('drill-hint-mask').textContent = `${it.correct[0]}${' _'.repeat(Math.max(1, it.correct.length - 1))}`;
-        document.getElementById('drill-feedback').textContent = '';
+        renderDrillPromptMeta(it);
+        renderDrillMask(it.correct, false);
+        const hintBtn = document.getElementById('btn-drill-hint');
+        if (hintBtn) hintBtn.textContent = '顯示提示';
+        document.getElementById('drill-feedback').innerHTML = '';
         document.getElementById('btn-drill-check').style.display = 'inline-flex';
-        document.getElementById('btn-drill-next').style.display = 'none';
+        const nextBtn = document.getElementById('btn-drill-next');
+        nextBtn.style.display = 'none';
+        nextBtn.textContent = drillIdx >= drillQueue.length - 1 ? '完成重測' : '下一字';
         updateEditorDOM('drill');
+        setTimeout(syncDrillKeyboardLift, 20);
       }
       function checkDrillWord() {
-        const it = drillQueue[drillIdx], val = editors.drill.text.trim();
+        if (drillChecked) return;
+        const it = drillQueue[drillIdx];
+        if (!it) return;
+        const val = editors.drill.text.trim();
         if (!val) return;
+        drillChecked = true;
+        const now = Date.now();
+        it.lastReviewedAt = now;
+        it.updatedAt = now;
         const fb = document.getElementById('drill-feedback');
+        const noteHtml = it.note ? `<div class="muted" style="font-size:0.8rem; font-weight:500; margin-top:4px;">提醒：${escHtml(it.note)}</div>` : '';
         if (normalizeWordForCompare(val) === normalizeWordForCompare(it.correct)) {
-          it.correctStreak = (it.correctStreak || 0) + 1;
-          if (it.correctStreak >= 2) { it.status = 'cleared'; fb.style.color = 'var(--success)'; fb.textContent = `🎉 已連對 2 次，「${it.correct}」成功解除地雷！`; }
-          else { fb.style.color = 'var(--success)'; fb.textContent = `✓ 正確！連對 ${it.correctStreak}/2`; }
+          if (drillHintUsed) {
+            fb.style.color = 'var(--amber)';
+            fb.innerHTML = `✓ 拼對了（本題已看提示，不計入連對）${noteHtml}`;
+          } else {
+            it.correctStreak = (it.correctStreak || 0) + 1;
+            if (it.correctStreak >= 2) {
+              it.status = 'cleared';
+              fb.style.color = 'var(--success)';
+              fb.innerHTML = `已連對 2 次，「${escHtml(it.correct)}」成功解除地雷！${noteHtml}`;
+            } else {
+              fb.style.color = 'var(--success)';
+              fb.innerHTML = `✓ 正確！連對 ${it.correctStreak}/2${noteHtml}`;
+            }
+          }
+          document.getElementById('drill-streak-info').textContent = `目前連對 ${it.correctStreak || 0}/2（連對 2 次移出危險區）`;
         } else {
-          it.correctStreak = 0; it.totalMistakes += 1; it.wrongForms[val] = (it.wrongForms[val] || 0) + 1;
-          fb.style.color = 'var(--danger)'; fb.textContent = `✗ 拼錯了，正確為：${it.correct}`;
+          it.correctStreak = 0;
+          it.totalMistakes = (Number(it.totalMistakes) || 0) + 1;
+          it.severity = it.totalMistakes >= 3 ? 'high' : it.totalMistakes >= 2 ? 'mid' : 'low';
+          it.wrongForms = it.wrongForms || {};
+          it.wrongForms[val] = (it.wrongForms[val] || 0) + 1;
+          it.nextReviewAt = now;
+          fb.style.color = 'var(--danger)';
+          fb.innerHTML = `✗ 拼錯了，正確為：${escHtml(it.correct)}${noteHtml}`;
+          document.getElementById('drill-streak-info').textContent = `目前連對 0/2（連對 2 次移出危險區）`;
         }
         commitSave();
         document.getElementById('btn-drill-check').style.display = 'none';
-        document.getElementById('btn-drill-next').style.display = 'inline-flex';
+        const nextBtn = document.getElementById('btn-drill-next');
+        nextBtn.style.display = 'inline-flex';
+        nextBtn.textContent = drillIdx >= drillQueue.length - 1 ? '完成重測' : '下一字';
+      }
+      function advanceDrill() {
+        if (drillIdx < drillQueue.length - 1) { drillIdx++; loadDrillWord(); }
+        else { showToast('拼字重測完成！'); closeDrill(); }
       }
       function closeDrill() {
         document.getElementById('drill-overlay').classList.remove('open');
-        activeEditorKey = 'slot0'; renderTypoBoard();
+        activeEditorKey = 'slot0';
+        syncDrillKeyboardLift();
+        renderTypoBoard();
       }
 
       /* =================================================================
@@ -2669,32 +2971,64 @@
       }
       function buildBatchPrompt(items, batchId) {
         return `請以學測英文「中譯英」標準（每題滿分 4 分，每錯扣 0.5 分），逐題批改以下 ${items.length} 句。
-請**只輸出合法的 JSON 陣列**（不加任何前後說明），格式如下：
+請務必**完整批改每一題、原樣帶回每題的 "id"**，並**只輸出合法的 JSON 陣列**（不加前後說明），格式如下：
 [
   {
-    "id": "題目ID",
+    "id": "原樣帶回題目ID",
     "batchId": "${batchId}",
+    "userAnswer": "原樣帶回學生作答（選填，建議保留）",
     "score": 3.0,
     "maxScore": 4,
     "corrected": "貼近學生原意的修正版",
     "polished": "更道地的進階佳句",
     "summary": "一句話總評與扣分原因",
-    "typos": [{ "wrong": "錯誤拼法", "correct": "正確拼法", "note": "提醒" }],
-    "usages": [{ "category": "介系詞/時態/詞性/單複數/中式英文/句型結構/漏字/搭配詞/其他", "wrong": "錯誤片段", "correct": "正確寫法", "note": "說明" }]
+    "typos": [{ "wrong": "錯誤拼法", "correct": "正確拼法", "meaning": "該單字在此句的中文詞義（勿放整句）", "pos": "詞性如 n./v./adj./phr.", "note": "拼字提醒" }],
+    "usages": [{ "category": "介系詞/時態/詞性/單複數/中式英文/冠詞/主謂一致/句型結構/漏字/搭配詞/其他", "wrong": "學生原句中的錯誤片段（漏字可留空字串）", "correct": "正確寫法", "severity": "high/mid/low", "deduct": 0.5, "note": "說明" }]
   }
 ]
 
-待批改資料：
+待批改資料（共 ${items.length} 題）：
 ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer: i.userAnswer })), null, 2)}`;
       }
 
+      function exportBatchFile(fmt) {
+        if (!state.aiQueue.length) { showToast('待批改籃是空的'); return; }
+        const batchId = makeBatchId();
+        const items = state.aiQueue.map(i => ({ id: i.id, zh: i.zh, answer: i.answer, userAnswer: i.userAnswer }));
+        state.lastBatchExport = { batchId, ids: items.map(x => x.id), exportedAt: Date.now() };
+        commitSave();
+        if (fmt === 'json') {
+          const payload = {
+            batchId,
+            exportedAt: new Date().toISOString(),
+            count: items.length,
+            items: items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer: i.userAnswer }))
+          };
+          downloadFile(JSON.stringify(payload, null, 2), `gsat-${batchId}.json`, 'application/json;charset=utf-8');
+          showToast(`已下載 ${items.length} 題 JSON 資料包`);
+        } else if (fmt === 'md') {
+          downloadFile(buildBatchPrompt(items, batchId), `gsat-${batchId}-prompt.md`, 'text/markdown;charset=utf-8');
+          showToast(`已下載 ${items.length} 題批改指令 (.md)`);
+        } else {
+          downloadFile(buildBatchPrompt(items, batchId), `gsat-${batchId}-prompt.txt`, 'text/plain;charset=utf-8');
+          showToast(`已下載 ${items.length} 題批改指令 (.txt)`);
+        }
+      }
+
       function stripFences(raw) {
-        let s = String(raw || '').trim();
-        const m = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-        if (m) s = m[1].trim();
-        const a = s.indexOf('['), b = s.lastIndexOf(']');
-        if (a !== -1 && b > a) s = s.slice(a, b + 1);
-        return s;
+        const s = String(raw || '').trim();
+        const fences = Array.from(s.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi));
+        for (const m of fences) {
+          const cand = m[1].trim();
+          try { JSON.parse(cand); return cand; } catch (_) {}
+        }
+        try { JSON.parse(s); return s; } catch (_) {}
+        const base = fences.length ? fences[0][1].trim() : s;
+        const a = base.indexOf('['), b = base.lastIndexOf(']');
+        if (a !== -1 && b > a) return base.slice(a, b + 1);
+        const oa = base.indexOf('{'), ob = base.lastIndexOf('}');
+        if (oa !== -1 && ob > oa) return base.slice(oa, ob + 1);
+        return base;
       }
 
       function renderBatchView() {
@@ -2723,7 +3057,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
               </div>
               ${h.summary ? `<div class="muted" style="margin:3px 0;">${escHtml(h.summary)}</div>` : ''}
               ${h.corrected ? `<div style="font-family:var(--font-en); font-size:0.9rem;"><strong>修正：</strong>${escHtml(h.corrected)}</div>` : ''}
-              ${h.polished ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-family:var(--font-en); font-size:0.9rem; color:var(--success); margin-top:2px;"><span><strong>佳句：</strong>${escHtml(h.polished)}</span><button class="speaker-btn" data-speak="${escHtml(h.polished)}">🔊</button></div>` : ''}
+              ${h.polished ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-family:var(--font-en); font-size:0.9rem; color:var(--success); margin-top:2px;"><span><strong>佳句：</strong>${escHtml(h.polished)}</span><button class="speaker-btn" data-speak="${escHtml(h.polished)}" title="朗讀" aria-label="朗讀">${SPEAKER_SVG}</button></div>` : ''}
             </div>`).join('')
           : '<div class="faint">尚無 AI 批改歷史紀錄。</div>';
         hist.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
@@ -2755,17 +3089,36 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         });
         if (!aiPreviewItems.length) { box.innerHTML = '<div class="issue-item warn">未找到合法的批改項目。</div>'; return; }
 
+        const importedIds = new Set(aiPreviewItems.map(x => x.id));
+        const firstBatchId = aiPreviewItems.find(x => x.batchId)?.batchId || '';
+        let expectedIds = state.aiQueue.map(b => b.id);
+        let expectedSource = '待批改籃';
+        if (state.lastBatchExport && firstBatchId && state.lastBatchExport.batchId === firstBatchId) {
+          expectedIds = state.lastBatchExport.ids;
+          expectedSource = '最近匯出批次';
+        }
+        const missingIds = expectedIds.filter(id => !importedIds.has(id));
+        const missingHtml = missingIds.length ? `
+          <div class="issue-item warn" style="margin-bottom:8px; flex-direction:column; align-items:flex-start; gap:3px;">
+            <strong>⚠ 漏批提醒：${expectedSource}共有 ${expectedIds.length} 題，本次回傳少了 ${missingIds.length} 題（可能被 AI 截斷）</strong>
+            <span style="font-size:0.78rem; color:var(--text-muted);">${missingIds.slice(0, 4).map(mid => {
+              const ref = state.aiQueue.find(b => b.id === mid) || state.questions.find(q => q.id === mid);
+              return escHtml(ref ? ref.zh.slice(0, 18) + (ref.zh.length > 18 ? '…' : '') : mid);
+            }).join('、')}${missingIds.length > 4 ? ` 等 ${missingIds.length} 題` : ''}</span>
+          </div>` : '';
+
         const avg = (aiPreviewItems.reduce((s, x) => s + x.score, 0) / aiPreviewItems.length).toFixed(2);
         box.innerHTML = `
           <div class="hint-box answer-box" style="margin-bottom:8px;">
             預覽 <strong>${aiPreviewItems.length}</strong> 題（平均 <strong>${avg}</strong> 分）｜重複偵測 <strong>${aiPreviewItems.filter(x => x.isDup).length}</strong> 筆
           </div>
+          ${missingHtml}
           ${aiPreviewItems.map((it, i) => `
             <label class="preview-item ${it.isDup ? 'dup' : ''}" style="display:flex; gap:8px; cursor:pointer;">
               <input type="checkbox" data-aip="${i}" ${it.selected ? 'checked' : ''} style="margin-top:4px;" />
-              <div style="flex:1;">
+              <div style="flex:1; min-width:0;">
                 <div style="display:flex; justify-content:space-between; gap:6px;"><strong>${escHtml(it.zh)}</strong><span class="badge badge-l2">${it.score.toFixed(1)}</span></div>
-                <div class="faint">${it.isDup ? '【可能重複】' : ''} 拼字錯 ${it.typos.length} · 用法錯 ${it.usages.length}</div>
+                <div class="faint">${it.isDup ? '【可能重複】' : ''} 拼字錯 ${it.typos.length} · 用法錯 ${it.usages.length}${it.userAnswer ? ' · 已附作答原句' : ''}</div>
               </div>
             </label>`).join('')}
           <button class="btn btn-primary" id="btn-commit-ai-imp" style="width:100%;">確認寫入錯題本與紀錄</button>`;
@@ -2776,16 +3129,41 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           sel.forEach(it => {
             state.aiLogs.unshift({ uid: uid('ai'), ...it, importedAt: Date.now() });
             state.aiFingerprints[it.fp] = Date.now();
-            it.typos.forEach(t => { recordTypo(t.wrong, t.correct, it.zh, t.note); tc++; });
-            it.usages.forEach(u => { recordUsage({ qId: it.id, zh: it.zh, unit: it.unit, category: u.category || '其他', snippet: u.wrong, correction: u.correct || u.note, note: u.note, severity: u.severity, deduct: u.deduct }); uc++; });
+            it.typos.forEach(t => {
+              const kw = state.questions.find(q => q.id === it.id)?.keywords?.find(k => normalizeWordForCompare(k.en) === normalizeWordForCompare(t.correct));
+              recordTypo(t.wrong, t.correct, it.zh, t.note, t.meaning || kw?.zh || '', t.pos || kw?.pos || '');
+              tc++;
+            });
+            it.usages.forEach(u => {
+              recordUsage({
+                qId: it.id, zh: it.zh, unit: it.unit, category: u.category || '其他',
+                snippet: u.wrong || '', correction: u.correct || u.note, note: u.note,
+                severity: u.severity, deduct: u.deduct, userAnswer: it.userAnswer
+              });
+              uc++;
+            });
             const q = state.questions.find(x => x.id === it.id);
-            if (q) { q.stats = q.stats || { attempts: 0, bestScore: 0 }; q.stats.attempts += 1; q.stats.bestScore = Math.max(q.stats.bestScore || 0, it.score); }
+            if (q) {
+              q.stats = q.stats || { attempts: 0, bestScore: 0, avgScore: 0 };
+              const prevN = Number(q.stats.attempts) || 0;
+              const prevAvg = Number(q.stats.avgScore) || 0;
+              const newN = prevN + 1;
+              q.stats.avgScore = Number(((prevAvg * prevN + it.score) / newN).toFixed(2));
+              q.stats.attempts = newN;
+              q.stats.bestScore = Math.max(Number(q.stats.bestScore) || 0, it.score);
+            }
             ids.add(it.id);
           });
           state.aiQueue = state.aiQueue.filter(b => !ids.has(b.id));
+          if (state.lastBatchExport && firstBatchId && state.lastBatchExport.batchId === firstBatchId && state.lastBatchExport.ids.every(eid => ids.has(eid))) {
+            state.lastBatchExport = null;
+          }
           state.activityDays[todayKey()] = (state.activityDays[todayKey()] || 0) + sel.length;
           commitSave();
-          document.getElementById('ai-import-input').value = ''; box.innerHTML = '';
+          document.getElementById('ai-import-input').value = '';
+          const fsEl = document.getElementById('ai-import-file-status');
+          if (fsEl) { fsEl.style.display = 'none'; fsEl.textContent = ''; }
+          box.innerHTML = '';
           const sum = document.getElementById('ai-import-summary');
           sum.style.display = 'block';
           sum.innerHTML = `<strong style="color:var(--success);">✓ 已成功寫入 ${sel.length} 題 AI 批改！</strong>（拼字 +${tc}、用法 +${uc}）`;
@@ -3031,23 +3409,64 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         document.getElementById('btn-set-print-cfg').addEventListener('click', openPrintConfigModal);
                 document.getElementById('btn-drill-close').addEventListener('click', closeDrill);
         document.getElementById('btn-drill-speak').addEventListener('click', () => { const it = drillQueue[drillIdx]; if (it) speakText(it.correct); });
-        document.getElementById('btn-drill-hint').addEventListener('click', () => { const it = drillQueue[drillIdx]; if (!it) return; drillShowAnswer = !drillShowAnswer; document.getElementById('drill-hint-mask').textContent = drillShowAnswer ? it.correct : `${it.correct[0]}${' _'.repeat(Math.max(1, it.correct.length - 1))}`; });
+        document.getElementById('btn-drill-hint').addEventListener('click', () => {
+          const it = drillQueue[drillIdx]; if (!it) return;
+          drillShowAnswer = !drillShowAnswer;
+          if (drillShowAnswer) drillHintUsed = true;
+          renderDrillMask(it.correct, drillShowAnswer);
+          document.getElementById('btn-drill-hint').textContent = drillShowAnswer ? '隱藏提示' : '顯示提示';
+        });
         document.getElementById('btn-drill-check').addEventListener('click', checkDrillWord);
-        document.getElementById('btn-drill-next').addEventListener('click', () => { if (drillIdx < drillQueue.length - 1) { drillIdx++; loadDrillWord(); } else { showToast('拼字重測完成！'); closeDrill(); } });
-        document.getElementById('btn-add-typo').addEventListener('click', () => openModal('新增拼字地雷', `
-          <div class="field"><label>正確拼法</label><input class="input" id="mt-c" /></div>
-          <div class="field"><label>常誤拼</label><input class="input" id="mt-w" /></div>
-          <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="mt-no">取消</button><button class="btn btn-primary" id="mt-ok">新增</button></div>
-        `, () => {
-          document.getElementById('mt-no').addEventListener('click', closeModal);
-          document.getElementById('mt-ok').addEventListener('click', () => { const c = document.getElementById('mt-c').value.trim(); if (!c) return; recordTypo(document.getElementById('mt-w').value.trim() || '(手動)', c); commitSave(); closeModal(); renderTypoBoard(); });
-        }));
+        document.getElementById('btn-drill-next').addEventListener('click', advanceDrill);
+        document.getElementById('btn-drill-cancel-meaning').addEventListener('click', () => {
+          document.getElementById('drill-meaning-editor').style.display = 'none';
+        });
+        document.getElementById('btn-drill-save-meaning').addEventListener('click', () => {
+          const it = drillQueue[drillIdx]; if (!it) return;
+          it.meaning = document.getElementById('drill-edit-meaning').value.trim();
+          it.pos = document.getElementById('drill-edit-pos').value.trim();
+          it.updatedAt = Date.now();
+          commitSave();
+          document.getElementById('drill-meaning-editor').style.display = 'none';
+          renderDrillPromptMeta(it);
+          showToast('已更新單字詞義');
+        });
 
         // Batch AI
         document.getElementById('chk-auto-next-batch').addEventListener('change', e => { state.settings.autoNextOnBatch = e.target.checked; commitSave(); });
-        document.getElementById('btn-clear-batch').addEventListener('click', () => { state.aiQueue = []; commitSave(); renderBatchView(); });
-        document.getElementById('btn-copy-batch-prompt').addEventListener('click', () => { if (!state.aiQueue.length) { showToast('待批改籃是空的'); return; } copyText(buildBatchPrompt(state.aiQueue, makeBatchId()), `已複製 ${state.aiQueue.length} 題精批指令`); });
-        document.getElementById('btn-clear-ai-input').addEventListener('click', () => { document.getElementById('ai-import-input').value = ''; document.getElementById('ai-import-preview').innerHTML = ''; });
+        document.getElementById('btn-clear-batch').addEventListener('click', () => { state.aiQueue = []; state.lastBatchExport = null; commitSave(); renderBatchView(); });
+        document.getElementById('btn-copy-batch-prompt').addEventListener('click', () => {
+          if (!state.aiQueue.length) { showToast('待批改籃是空的'); return; }
+          const bid = makeBatchId();
+          state.lastBatchExport = { batchId: bid, ids: state.aiQueue.map(x => x.id), exportedAt: Date.now() };
+          commitSave();
+          copyText(buildBatchPrompt(state.aiQueue, bid), `已複製 ${state.aiQueue.length} 題精批指令`);
+        });
+        document.getElementById('btn-dl-batch-txt').addEventListener('click', () => exportBatchFile('txt'));
+        document.getElementById('btn-dl-batch-md').addEventListener('click', () => exportBatchFile('md'));
+        document.getElementById('btn-dl-batch-json').addEventListener('click', () => exportBatchFile('json'));
+        document.getElementById('ai-import-file').addEventListener('change', e => {
+          const f = e.target.files?.[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            document.getElementById('ai-import-input').value = String(r.result || '');
+            const stEl = document.getElementById('ai-import-file-status');
+            if (stEl) {
+              stEl.textContent = `已載入檔案：${f.name}（${(f.size / 1024).toFixed(1)} KB）`;
+              stEl.style.display = 'block';
+            }
+            previewAIImport();
+            showToast(`已載入 ${f.name} 並解析預覽`);
+          };
+          r.readAsText(f);
+          e.target.value = '';
+        });
+        document.getElementById('btn-clear-ai-input').addEventListener('click', () => {
+          document.getElementById('ai-import-input').value = '';
+          document.getElementById('ai-import-preview').innerHTML = '';
+          const fsEl = document.getElementById('ai-import-file-status');
+          if (fsEl) { fsEl.style.display = 'none'; fsEl.textContent = ''; }
+        });
         document.getElementById('btn-parse-ai-json').addEventListener('click', previewAIImport);
 
         // Bank
@@ -3055,7 +3474,17 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         document.getElementById('btn-open-add-q').addEventListener('click', () => openQuestionModal());
         document.getElementById('bank-search').addEventListener('input', renderBankView);
         document.getElementById('bank-diff-filter').addEventListener('change', renderBankView);
-        document.getElementById('json-import-file').addEventListener('change', e => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('json-import-input').value = r.result; }; r.readAsText(f); });
+        document.getElementById('json-import-file').addEventListener('change', e => {
+          const f = e.target.files?.[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            document.getElementById('json-import-input').value = String(r.result || '');
+            showToast(`已載入 ${f.name}`);
+            previewBankImport();
+          };
+          r.readAsText(f);
+          e.target.value = '';
+        });
         document.getElementById('btn-preview-bank-import').addEventListener('click', previewBankImport);
 
         // Settings
@@ -3087,7 +3516,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           document.getElementById('ra-ok').addEventListener('click', () => { state = createDefaultState(); commitSave(); closeModal(); applySettingsToDOM(); switchView('practice'); showToast('已清空所有資料'); });
         }));
 
-        window.addEventListener('resize', () => { renderKeyboard('practice-kb-body', activeEditorKey === 'slot1' ? 'slot1' : 'slot0'); syncKeyboardLift(); });
+        window.addEventListener('resize', () => { renderKeyboard('practice-kb-body', activeEditorKey === 'slot1' ? 'slot1' : 'slot0'); syncKeyboardLift(); syncDrillKeyboardLift(); });
       }
 
       function handleBackupFile(e) {
@@ -3103,7 +3532,16 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
               document.getElementById('hb-mrg').addEventListener('click', () => {
                 const exZh = new Set(state.questions.map(q => q.zh.trim()));
                 (inc.questions || []).forEach(q => { const n = enrichQuestion(q); if (n && !exZh.has(n.zh)) { state.questions.push(n); exZh.add(n.zh); } });
-                Object.entries(inc.typos || inc.typoTracker || {}).forEach(([k, v]) => { if (!state.typos[k]) state.typos[k] = v; else state.typos[k].totalMistakes += v.totalMistakes || 0; });
+                Object.entries(inc.typos || inc.typoTracker || {}).forEach(([k, v]) => {
+                  if (!state.typos[k]) state.typos[k] = { meaning: '', pos: '', ...v };
+                  else {
+                    state.typos[k].totalMistakes = (Number(state.typos[k].totalMistakes) || 0) + (Number(v.totalMistakes) || 0);
+                    if (!state.typos[k].meaning && v.meaning) state.typos[k].meaning = v.meaning;
+                    if (!state.typos[k].pos && v.pos) state.typos[k].pos = v.pos;
+                    if (!state.typos[k].context && v.context) state.typos[k].context = v.context;
+                    if (!state.typos[k].note && v.note) state.typos[k].note = v.note;
+                  }
+                });
                 (inc.usages || inc.usageErrors || []).forEach(u => {
                   if (!state.usages.some(x => x.zh === u.zh && x.correction === u.correction)) {
                     const cnt = Number(u.count) || 1;
@@ -3113,6 +3551,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
                       ...u,
                       id: u.id || uid('ue'),
                       count: cnt,
+                      userAnswer: u.userAnswer || '',
                       srs: u.srs || (u.status === 'resolved' ? 'done' : 'hard'),
                       deduct: safeDed,
                       severity: (u.severity === 'high' || u.severity === 'mid' || u.severity === 'low') ? u.severity : (safeDed >= 1.0 || cnt >= 3 ? 'high' : 'mid'),
@@ -3148,7 +3587,9 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
         uid,
         todayKey,
         openPrintConfigModal,
-        startDrill
+        startDrill,
+        speakerSvg: SPEAKER_SVG,
+        resolveTypoMeta
       };
 
       initEvents();
@@ -3156,6 +3597,6 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
       renderPracticeView();
     })();
   </script>
-  <script src="errorbook.js"></script>
+  <script src="errorbook.js?v=20261221"></script>
 </body>
 </html>

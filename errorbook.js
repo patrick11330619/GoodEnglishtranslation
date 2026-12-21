@@ -57,6 +57,61 @@
       .replace(/"/g, '&quot;');
   }
 
+  const FALLBACK_SPEAKER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+  function speakerIcon() {
+    return B()?.speakerSvg || FALLBACK_SPEAKER_SVG;
+  }
+
+  function resolveUserAnswer(u) {
+    const direct = String(u?.userAnswer || '').trim();
+    if (direct) return direct;
+    const logs = B()?.getState()?.aiLogs;
+    if (!Array.isArray(logs) || !logs.length) return '';
+    const snp = String(u?.snippet || '').trim().toLowerCase();
+    const cor = String(u?.correction || '').trim().toLowerCase();
+    let fallback = '';
+    for (const log of logs) {
+      if (!log || !log.userAnswer || !String(log.userAnswer).trim()) continue;
+      const sameQ = (u.qId && log.id === u.qId) || (u.zh && log.zh === u.zh);
+      if (!sameQ) continue;
+      const ua = String(log.userAnswer).trim();
+      if (!fallback) fallback = ua;
+      if (Array.isArray(log.usages)) {
+        const exact = log.usages.some(lu => {
+          const lw = String(lu?.wrong || '').trim().toLowerCase();
+          const lc = String(lu?.correct || lu?.note || '').trim().toLowerCase();
+          return (snp && lw && lw === snp) || (cor && lc && lc === cor);
+        });
+        if (exact) return ua;
+      }
+    }
+    return fallback;
+  }
+
+  function highlightSnippetHtml(sentence, snippet) {
+    const s = String(sentence || '');
+    const q = String(snippet || '').trim();
+    if (!q || !s) return esc(s);
+    const idx = s.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return esc(s);
+    return esc(s.slice(0, idx)) +
+      `<mark class="eb-err-mark">${esc(s.slice(idx, idx + q.length))}</mark>` +
+      esc(s.slice(idx + q.length));
+  }
+
+  function autoResizeTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const next = Math.max(40, Math.min(260, ta.scrollHeight + 2));
+    ta.style.height = `${next}px`;
+  }
+
+  function autoResizeAllNotes() {
+    const root = document.getElementById('usage-list');
+    if (!root) return;
+    root.querySelectorAll('.note-textarea').forEach(autoResizeTextarea);
+  }
+
   function inferSeverity(u) {
     if (u.severity && (u.severity === 'high' || u.severity === 'mid' || u.severity === 'low')) {
       return u.severity;
@@ -76,6 +131,7 @@
     const d = Number(u.deduct);
     u.deduct = (!Number.isNaN(d) && d >= 0 && d <= 4) ? Math.round(d * 2) / 2 : 0.5;
     u.severity = inferSeverity(u);
+    u.userAnswer = typeof u.userAnswer === 'string' ? u.userAnswer : '';
     u.reviewCount = Math.max(0, Number(u.reviewCount) || 0);
     u.lastReviewedAt = typeof u.lastReviewedAt === 'number' && u.lastReviewedAt > 0 ? u.lastReviewedAt : null;
     u.nextReviewAt = typeof u.nextReviewAt === 'number' && u.nextReviewAt > 0 ? u.nextReviewAt : null;
@@ -88,6 +144,8 @@
     t.totalMistakes = Math.max(0, Number(t.totalMistakes) || 0);
     t.correctStreak = Math.max(0, Number(t.correctStreak) || 0);
     t.status = t.status === 'cleared' ? 'cleared' : 'danger';
+    t.meaning = typeof t.meaning === 'string' ? t.meaning : '';
+    t.pos = typeof t.pos === 'string' ? t.pos : '';
     if (!t.wrongForms || typeof t.wrongForms !== 'object') t.wrongForms = {};
     if (!t.severity || !SEV_META[t.severity]) {
       t.severity = t.totalMistakes >= 3 ? 'high' : t.totalMistakes >= 2 ? 'mid' : 'low';
@@ -409,6 +467,9 @@
     const pt = document.getElementById('panel-typos');
     if (pu) pu.style.display = activeTab === 'usage' ? 'flex' : 'none';
     if (pt) pt.style.display = activeTab === 'typos' ? 'flex' : 'none';
+    if (activeTab === 'usage' && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(autoResizeAllNotes);
+    }
   }
 
   /* -------------------------------------------------------------------
@@ -629,6 +690,17 @@
       const midIv = 3;
       const doneIv = computeIntervalDays('done', (u.reviewCount || 0) + (u.srs === 'done' ? 0 : 1));
       const deductTxt = u.deduct > 0 ? `-${Number(u.deduct).toFixed(u.deduct % 1 ? 1 : 0)}分` : '';
+      const resolvedUa = resolveUserAnswer(u);
+      const snpClean = String(u.snippet || '').trim();
+      const uaHasSnippet = !!(snpClean && resolvedUa && resolvedUa.toLowerCase().includes(snpClean.toLowerCase()));
+      const ctxDetailsHtml = resolvedUa ? `
+          <details class="eb-ctx-details">
+            <summary>展開查看原句與錯處</summary>
+            <div class="eb-ctx-body">
+              <div class="eb-ctx-sentence">${highlightSnippetHtml(resolvedUa, u.snippet)}</div>
+              ${(snpClean && !uaHasSnippet) ? `<div class="eb-ctx-tip">對應錯誤片段：<s>${esc(snpClean)}</s></div>` : ''}
+            </div>
+          </details>` : '';
 
       return `
         <div class="err-card sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''} ${dueNow && u.srs !== 'done' ? 'is-due' : ''}" data-uid="${esc(u.id)}">
@@ -651,8 +723,9 @@
           ${u.snippet ? `<div class="strip-wrong">${esc(u.snippet)}</div>` : ''}
           <div class="strip-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
             <span class="right-text">${esc(u.correction)}</span>
-            <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀">🔊</button>
+            <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
           </div>
+          ${ctxDetailsHtml}
           <div class="srs-row">
             <span class="faint">掌握度：</span>
             <button type="button" class="srs-btn ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">還不熟 (${hardIv}天)</button>
@@ -772,7 +845,9 @@
       });
     });
     container.querySelectorAll('[data-unote]').forEach(ta => {
+      autoResizeTextarea(ta);
       ta.addEventListener('input', () => {
+        autoResizeTextarea(ta);
         const it = state.usages.find(x => x.id === ta.dataset.unote);
         if (it) {
           it.note = ta.value;
@@ -781,6 +856,7 @@
         }
       });
     });
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(autoResizeAllNotes);
 
     renderSummary();
   }
@@ -846,6 +922,10 @@
         <label>正確寫法（必填）</label>
         <input class="input" id="mu-r" style="font-family:var(--font-en);" value="${esc(item?.correction || '')}" placeholder="標準或更道地的英文寫法" />
       </div>
+      <div class="field">
+        <label>當時作答原句（選填，用於折疊對照錯處）</label>
+        <textarea class="input" id="mu-ua" rows="2" style="font-family:var(--font-en);" placeholder="貼上當時寫的完整英文句子">${esc(item?.userAnswer || '')}</textarea>
+      </div>
       <div class="eb-form-grid">
         <div class="field">
           <label>嚴重度</label>
@@ -891,6 +971,7 @@
         const unit = document.getElementById('mu-unit').value.trim();
         const zh = document.getElementById('mu-zh').value.trim();
         const snippet = document.getElementById('mu-w').value.trim();
+        const ua = (document.getElementById('mu-ua')?.value || '').trim();
         const sev = document.getElementById('mu-sev').value;
         const deduct = Number(document.getElementById('mu-deduct').value) || 0;
         const note = document.getElementById('mu-n').value.trim();
@@ -900,6 +981,7 @@
           item.unit = unit;
           item.zh = zh;
           item.snippet = snippet;
+          item.userAnswer = ua;
           item.correction = corr;
           item.severity = sev;
           item.deduct = deduct;
@@ -914,7 +996,7 @@
           bridge.showToast('已更新錯題內容');
         } else {
           bridge.recordUsage({
-            zh, unit, category: cat, snippet, correction: corr, note,
+            zh, unit, category: cat, snippet, userAnswer: ua, correction: corr, note,
             severity: sev, deduct, nextReviewAt: Date.now()
           });
           bridge.showToast('已新增至用法錯題本');
@@ -994,7 +1076,7 @@
             <div class="eb-flash-answer">
               <div class="strip-right" style="cursor:default;">
                 <span class="right-text">${esc(it.correction)}</span>
-                <button type="button" class="speaker-btn" id="eb-fl-speak" title="朗讀">🔊</button>
+                <button type="button" class="speaker-btn" id="eb-fl-speak" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
               </div>
               ${it.note ? `<div class="muted" style="font-size:0.82rem; line-height:1.5;">提醒：${esc(it.note)}</div>` : ''}
             </div>
@@ -1066,7 +1148,8 @@
         if (typoFilter === 'cleared' && t.status !== 'cleared') return false;
         if (kw) {
           const wf = Object.keys(t.wrongForms || {}).join(' ');
-          const hay = `${t.correct} ${wf} ${t.context || ''} ${t.note || ''}`.toLowerCase();
+          const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
+          const hay = `${t.correct} ${wf} ${t.meaning || ''} ${meta.meaning || ''} ${t.pos || ''} ${meta.pos || ''} ${t.context || ''} ${t.note || ''}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
@@ -1092,12 +1175,13 @@
       const streak = Math.min(2, t.correctStreak || 0);
       const isCleared = t.status === 'cleared';
       const wfEntries = Object.entries(t.wrongForms || {}).sort((a, b) => b[1] - a[1]);
+      const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
       return `
         <div class="err-card eb-typo-card ${isCleared ? 'is-cleared' : ''}">
           <div class="eb-card-top">
             <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; flex:1; min-width:0;">
               <span class="eb-typo-word">${esc(t.correct)}</span>
-              <button type="button" class="speaker-btn" data-speak="${esc(t.correct)}" title="朗讀">🔊</button>
+              <button type="button" class="speaker-btn" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
               <span class="badge ${isCleared ? 'badge-l1' : 'badge-l3'}">${isCleared ? '已解除' : `×${t.totalMistakes}`}</span>
               <span class="eb-streak-dots" title="連對 2 次即解除地雷">
                 <i class="eb-streak-dot ${streak >= 1 ? 'filled' : ''}"></i>
@@ -1118,7 +1202,8 @@
             <div class="eb-wrong-forms">
               ${wfEntries.map(([w, c]) => `<span class="eb-wrong-chip"><s>${esc(w)}</s><span class="eb-wf-cnt">×${c}</span></span>`).join('')}
             </div>` : ''}
-          ${t.context ? `<div class="muted" style="margin-top:6px; font-size:0.8rem;">語境：${esc(t.context)}</div>` : ''}
+          ${(meta.meaning || meta.pos) ? `<div class="eb-typo-meaning">${meta.pos ? `<span class="badge badge-grammar" style="padding:1px 6px; font-size:0.7rem;">${esc(meta.pos)}</span>` : ''}${meta.meaning ? `<span>${esc(meta.meaning)}</span>` : ''}</div>` : ''}
+          ${t.context ? `<div class="muted" style="margin-top:5px; font-size:0.8rem;">語境：${esc(t.context)}</div>` : ''}
           ${t.note ? `<div class="muted" style="margin-top:3px; font-size:0.8rem;">提醒：${esc(t.note)}</div>` : ''}
         </div>`;
     }).join('');
@@ -1190,6 +1275,16 @@
         <label>正確拼法（必填）</label>
         <input class="input" id="mt-c" style="font-family:var(--font-en);" value="${esc(existing?.correct || '')}" placeholder="例如：environment" />
       </div>
+      <div class="eb-form-grid">
+        <div class="field">
+          <label>中文詞義（選填）</label>
+          <input class="input" id="mt-meaning" value="${esc(existing?.meaning || '')}" placeholder="例如：環境" />
+        </div>
+        <div class="field">
+          <label>詞性（選填）</label>
+          <input class="input" id="mt-pos" value="${esc(existing?.pos || '')}" placeholder="例如：n. / v. / adj." />
+        </div>
+      </div>
       <div class="field">
         <label>${isEdit ? '補記常誤拼（選填）' : '常誤拼寫法（選填）'}</label>
         <input class="input" id="mt-w" style="font-family:var(--font-en);" placeholder="例如：enviroment" />
@@ -1227,26 +1322,65 @@
       document.getElementById('mt-ok').addEventListener('click', () => {
         const c = document.getElementById('mt-c').value.trim();
         if (!c) { bridge.showToast('請填入正確拼法'); return; }
+        const meaning = document.getElementById('mt-meaning').value.trim();
+        const pos = document.getElementById('mt-pos').value.trim();
         const w = document.getElementById('mt-w').value.trim();
         const ctx = document.getElementById('mt-ctx').value.trim();
         const note = document.getElementById('mt-note').value.trim();
 
         if (isEdit) {
           const newKey = c.toLowerCase();
+          const now = Date.now();
           if (w) wfDraft[w] = (wfDraft[w] || 0) + 1;
-          const updated = {
-            ...existing,
-            correct: c,
-            wrongForms: wfDraft,
-            context: ctx,
-            note: note,
-            updatedAt: Date.now()
-          };
-          if (newKey !== existingKey) delete state.typos[existingKey];
-          state.typos[newKey] = updated;
-          bridge.showToast('已更新拼字地雷');
+          if (newKey !== existingKey && state.typos[newKey]) {
+            const target = normalizeTypoItem(state.typos[newKey]);
+            const mergedWf = { ...(target.wrongForms || {}) };
+            Object.entries(wfDraft).forEach(([wk, wc]) => {
+              mergedWf[wk] = (Number(mergedWf[wk]) || 0) + (Number(wc) || 0);
+            });
+            const mergedMistakes = (Number(target.totalMistakes) || 0) + (Number(existing.totalMistakes) || 0);
+            const mergedStatus = (target.status === 'danger' || existing.status === 'danger') ? 'danger' : 'cleared';
+            const mergedLastRev = (target.lastReviewedAt && existing.lastReviewedAt)
+              ? Math.max(target.lastReviewedAt, existing.lastReviewedAt)
+              : (target.lastReviewedAt || existing.lastReviewedAt || null);
+            const mergedNextRev = mergedStatus === 'danger'
+              ? ((target.nextReviewAt && existing.nextReviewAt) ? Math.min(target.nextReviewAt, existing.nextReviewAt) : (target.nextReviewAt || existing.nextReviewAt || now))
+              : (target.nextReviewAt || existing.nextReviewAt || null);
+            state.typos[newKey] = {
+              ...target,
+              correct: target.correct || c,
+              wrongForms: mergedWf,
+              totalMistakes: mergedMistakes,
+              correctStreak: mergedStatus === 'cleared' ? Math.max(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0) : Math.min(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0),
+              status: mergedStatus,
+              severity: mergedMistakes >= 3 ? 'high' : mergedMistakes >= 2 ? 'mid' : 'low',
+              meaning: meaning || target.meaning || '',
+              pos: pos || target.pos || '',
+              context: ctx || target.context || '',
+              note: note || target.note || '',
+              lastReviewedAt: mergedLastRev,
+              nextReviewAt: mergedNextRev,
+              updatedAt: now
+            };
+            delete state.typos[existingKey];
+            bridge.showToast(`已合併至既有地雷「${state.typos[newKey].correct}」`);
+          } else {
+            const updated = {
+              ...existing,
+              correct: c,
+              meaning,
+              pos,
+              wrongForms: wfDraft,
+              context: ctx,
+              note: note,
+              updatedAt: now
+            };
+            if (newKey !== existingKey) delete state.typos[existingKey];
+            state.typos[newKey] = updated;
+            bridge.showToast('已更新拼字地雷');
+          }
         } else {
-          bridge.recordTypo(w || '(手動)', c, ctx, note);
+          bridge.recordTypo(w || '(手動)', c, ctx, note, meaning, pos);
           bridge.showToast('已加入拼字地雷榜');
         }
         bridge.commitSave();
@@ -1267,7 +1401,7 @@
   function exportUsagesCSV(list) {
     const bridge = B();
     if (!list.length) { bridge.showToast('目前沒有可匯出的資料'); return; }
-    const headers = ['類別', '單元', '嚴重度', '預估扣分', '錯誤次數', '掌握狀態', '中文原句', '錯誤寫法', '正確寫法', '備註', '上次複習', '下次排程'];
+    const headers = ['類別', '單元', '嚴重度', '預估扣分', '錯誤次數', '掌握狀態', '中文原句', '作答原句', '錯誤寫法', '正確寫法', '備註', '上次複習', '下次排程'];
     const rows = list.map(u => [
       u.category || '其他',
       u.unit || '',
@@ -1276,6 +1410,7 @@
       u.count || 1,
       SRS_LABEL[u.srs] || '還不熟',
       u.zh || '',
+      resolveUserAnswer(u),
       u.snippet || '',
       u.correction || '',
       u.note || '',
@@ -1298,7 +1433,9 @@
     ];
     list.forEach((u, idx) => {
       lines.push(`### ${idx + 1}. [${u.category || '其他'}]${u.unit ? ` ${u.unit}` : ''} · ×${u.count} · ${SRS_LABEL[u.srs] || '還不熟'}`);
+      const ua = resolveUserAnswer(u);
       if (u.zh) lines.push(`- **原句**：${u.zh}`);
+      if (ua) lines.push(`- **作答原句**：${ua}`);
       if (u.snippet) lines.push(`- **誤**：~~${u.snippet}~~`);
       lines.push(`- **正**：**${u.correction}**`);
       if (u.note) lines.push(`- **提醒**：${u.note}`);
@@ -1401,6 +1538,10 @@
 
     const addTypoBtn = document.getElementById('btn-add-typo');
     if (addTypoBtn) addTypoBtn.addEventListener('click', () => openTypoModal(null));
+
+    window.addEventListener('resize', () => {
+      if (activeTab === 'usage') autoResizeAllNotes();
+    });
   }
 
   function init() {
