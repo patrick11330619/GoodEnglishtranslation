@@ -1,250 +1,455 @@
 /* =====================================================================
    學測翻譯練功坊 — Error Book Module v5 (errorbook.js)
-   獨立錯題本模組（無需修改 index.html，相容既有 gsat_translation_studio_v1）
-   v5 核心更新：
-   - 問題 1 修復：applySrsUpdate 不再改寫 updatedAt；捲動錨點補償＋sessionKeepIds 暫留不跳位
-   - 合併句子模式支援完整排序（最新批改／到期優先／嚴重度／錯次／熟練度／星號優先）
-   - 精簡版面：單列 KPI＋弱點圖與進階篩選預設收合＋預設「精簡瀏覽模式」（可切「精批編輯」）
-   - 第 3 子分頁「快速複習」：預設全句皆「已精通」，支援單句快刷／列表快覽／快捷鍵
-   - 完整新批改紅點提醒（側欄＋子分頁＋單句／拼字卡＋只看新批改＋標記本頁已讀，含無用法錯題提示）
-   - 獨立標註／星號系統（句級＋錯點級＋拼字級，與 SRS 熟練度完全分離）
-   - 拼字難度分級（L1 基礎／L2 進階／L3 高難，自動推算＋一鍵／彈窗手動覆寫＋篩選排序）
-   - 5 秒 Undo 復原浮動列＋句內拼字膠囊快速 ✓（連對 2 次自動解除）
-   - 標題列隱藏彈窗版「單點快閃」按鈕（統一由「快速複習」分頁承接）
+   - 防跳位：掌握度評分不更動排序基準、保留當次篩選暫留與捲動錨點
+   - 精簡瀏覽模式（預設）／精批編輯模式切換，弱點圖與進階篩選預設收合
+   - 三分頁：用法／文法｜拼字地雷｜快速複習（預設：全句皆已精通，支援鍵盤操作）
+   - 新批改紅點提醒（依 aiLogs.importedAt，首升不誤亮，單分頁標為已讀）
+   - 獨立星號標註系統（句子／單筆用法／拼字皆可打星號，與熟練度分離）
+   - 拼字難度分級（基礎／進階／困難自動估算＋手動覆寫、篩選與排序）
+   - 5 秒浮動 Undo 復原列＋拼字膠囊快速 ✓ 連對＋CSV / MD 強化匯出
+   - 完整相容主檔 state.usages / state.typos 與 gsat_translation_studio_v1
    ===================================================================== */
 (function () {
   'use strict';
 
   const DAY_MS = 86400000;
-  const UI_STORE_KEY = 'gsat_errorbook_ui_v1';
+  const UI_STORAGE_KEY = 'gsat_errorbook_ui_v1';
+  const CATEGORIES = [
+    '介系詞', '單複數', '詞性', '時態', '句型結構',
+    '中式英文', '冠詞', '主謂一致', '漏字', '搭配詞', '其他'
+  ];
+  const DEDUCT_OPTIONS = [0, 0.5, 1.0, 1.5, 2.0];
+  const SEV_META = {
+    high: { label: '高危', rank: 0 },
+    mid:  { label: '中度', rank: 1 },
+    low:  { label: '輕微', rank: 2 }
+  };
+  const SRS_LABEL = {
+    hard: '還不熟',
+    mid:  '有點印象',
+    done: '已精通'
+  };
+  const SRS_RANK = { hard: 0, mid: 1, done: 2 };
 
-  const SEVERITY_META = {
-    high: { label: '高風險', short: '高', rank: 3, cls: 'sev-high' },
-    mid:  { label: '中度',   short: '中', rank: 2, cls: 'sev-mid'  },
-    low:  { label: '輕微',   short: '低', rank: 1, cls: 'sev-low'  }
+  const TYPO_DIFF_META = {
+    easy: { label: '基礎', short: '易', rank: 0 },
+    mid:  { label: '進階', short: '中', rank: 1 },
+    hard: { label: '困難', short: '難', rank: 2 }
   };
-  const SRS_META = {
-    hard: { label: '還不熟',   short: '難', days: 1, cls: 'badge-l3' },
-    mid:  { label: '有點印象', short: '印', days: 3, cls: 'badge-l2' },
-    done: { label: '已精通',   short: '精', days: 7, cls: 'badge-l1' }
-  };
-  const DIFF_META = {
-    1: { level: 1, label: '基礎', short: 'L1', cls: 'diff-1' },
-    2: { level: 2, label: '進階', short: 'L2', cls: 'diff-2' },
-    3: { level: 3, label: '高難', short: 'L3', cls: 'diff-3' }
-  };
+  const TYPO_DIFF_CYCLE = ['auto', 'easy', 'mid', 'hard'];
 
+  // Module-local UI state
   let initialized = false;
-  let activeTab = 'usage';         // 'usage' | 'typos' | 'quick'
+  let activeTab = 'usage'; // 'usage' | 'typos' | 'quick'
   let usageCatFilter = 'ALL';
-  let usageSrsFilter = 'all';      // 'all' | 'new' | 'star' | 'due' | 'hard' | 'mid' | 'done'
-  let usageSevFilter = 'all';
+  let usageSrsFilter = 'all'; // 'all' | 'due' | 'new' | 'hard' | 'mid' | 'done'
+  let usageStarOnly = false;
+  let usageSevFilter = 'ALL'; // 'ALL' | 'high' | 'mid' | 'low'
   let usageUnitFilter = 'ALL';
-  let typoFilter = 'danger';       // 'danger' | 'cleared' | 'star' | 'all'
-  let typoDiffFilter = 'all';      // 'all' | '1' | '2' | '3'
-  let typoSort = 'mistakes';       // 'mistakes' | 'diff_desc' | 'diff_asc' | 'star' | 'recent' | 'alpha' | 'streak'
-  let manualRevealAll = false;
-  let quickRevealListAll = false;
-  let ui = null;
-
-  // 防跳位暫留集合（切換篩選或離開時清空）
-  const sessionKeepIds = new Set();
-  const sessionKeepSentKeys = new Set();
-
-  // 句子展開與版本切換狀態
-  const sentenceOpenState = new Map();
-  const sentenceActiveVer = new Map();
-  const expandedNoteIds = new Set();
-
-  // 快速複習 Session 狀態
-  let quickQueueKeys = [];
+  let typoFilter = 'danger'; // 'danger' | 'cleared' | 'all'
+  let typoDiffFilter = 'ALL'; // 'ALL' | 'easy' | 'mid' | 'hard'
+  let typoStarOnly = false;
+  let typoSort = 'mistakes'; // 'mistakes' | 'recent' | 'alpha' | 'streak' | 'diff_desc' | 'diff_asc'
+  let quickStarOnly = false;
   let quickIdx = 0;
   let quickRevealed = false;
-  let quickQueueSignature = '';
+  let quickStats = { reviewed: 0, stuck: 0, warm: 0, mastered: 0 };
+  let quickSessionOrder = []; // locked keys while staying on quick tab
+  const quickListOpenState = new Map(); // groupKey -> boolean
 
-  // 5 秒 Undo 狀態
+  let manualRevealAll = false;
+  const sentenceOpenState = new Map(); // groupKey -> boolean
+  const sentenceActiveVer = new Map(); // groupKey -> 'corrected' | 'polished' | 'ref'
+
+  // Anti-jump state (Problem 1)
+  const sessionKeepIds = new Set(); // usage IDs kept visible after SRS change until filter changes
+  let lockedGroupOrder = null;      // array of group keys preserved across SRS clicks
+  let lockedFlatOrder = null;       // array of usage IDs preserved across SRS clicks
+
+  // 5-second Undo state
   let undoTimer = null;
-  let undoRestoreFn = null;
+  let undoHandler = null;
 
-  /* -------------------------------------------------------------------
-     UI Preferences, Red-Dot Baseline, Stars & Typo Difficulty Storage
-     ------------------------------------------------------------------- */
-  function defaultUiState(baselineTs) {
+  // Persistent ErrorBook UI preferences (kept separate from gsat_translation_studio_v1)
+  function defaultUiState() {
     return {
-      initializedBaseline: true,
-      usageSeenAt: baselineTs,
-      typoSeenAt: baselineTs,
-      zeroUsageDismissedAt: 0,
-      sentReadMap: {},
-      typoReadMap: {},
-      viewMode: 'compact',         // 'compact' | 'edit'
-      quickThreshold: 'all_done',  // 'all_done' | 'no_hard' | 'due_done' | 'starred'
-      quickDisplay: 'card',        // 'card' | 'list'
-      sortPref: 'recent',
-      starredSents: {},
+      readLogBaselineAt: 0,
+      lastReadUsageAt: 0,
+      lastReadTypoAt: 0,
+      readSentenceMap: {},
+      readTypoMap: {},
+      starredSentences: {},
       starredUsages: {},
       starredTypos: {},
-      typoDiffMap: {},
+      typoDifficulty: {},
+      viewMode: 'compact',        // 'compact' | 'edit'
       chartOpen: false,
-      advFilterOpen: false
+      advFilterOpen: false,
+      quickThreshold: 'all_done', // 'all_done' | 'no_hard' | 'done_due'
+      quickLayout: 'card'         // 'card' | 'list'
     };
   }
 
-  function getMaxAiLogTs(state) {
-    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
-    let mx = 0;
-    for (let i = 0; i < logs.length; i++) {
-      const ts = Number(logs[i]?.importedAt) || 0;
-      if (ts > mx) mx = ts;
+  let ui = loadUiState();
+
+  function loadUiState() {
+    const def = defaultUiState();
+    try {
+      const raw = localStorage.getItem(UI_STORAGE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return def;
+      return {
+        ...def,
+        ...parsed,
+        readSentenceMap: parsed.readSentenceMap && typeof parsed.readSentenceMap === 'object' ? parsed.readSentenceMap : {},
+        readTypoMap: parsed.readTypoMap && typeof parsed.readTypoMap === 'object' ? parsed.readTypoMap : {},
+        starredSentences: parsed.starredSentences && typeof parsed.starredSentences === 'object' ? parsed.starredSentences : {},
+        starredUsages: parsed.starredUsages && typeof parsed.starredUsages === 'object' ? parsed.starredUsages : {},
+        starredTypos: parsed.starredTypos && typeof parsed.starredTypos === 'object' ? parsed.starredTypos : {},
+        typoDifficulty: parsed.typoDifficulty && typeof parsed.typoDifficulty === 'object' ? parsed.typoDifficulty : {},
+        viewMode: parsed.viewMode === 'edit' ? 'edit' : 'compact',
+        quickThreshold: ['all_done', 'no_hard', 'done_due'].includes(parsed.quickThreshold) ? parsed.quickThreshold : 'all_done',
+        quickLayout: parsed.quickLayout === 'list' ? 'list' : 'card'
+      };
+    } catch (_) {
+      return def;
     }
-    return mx;
   }
 
   function saveUiState() {
-    if (!ui) return;
-    try { localStorage.setItem(UI_STORE_KEY, JSON.stringify(ui)); } catch (_) {}
-  }
-
-  function ensureUiState(state) {
-    if (ui && ui.initializedBaseline) return ui;
-    let parsed = null;
     try {
-      const raw = localStorage.getItem(UI_STORE_KEY);
-      if (raw) parsed = JSON.parse(raw);
-    } catch (_) { parsed = null; }
-    const maxLogTs = getMaxAiLogTs(state);
-    const baseline = maxLogTs > 0 ? maxLogTs : Date.now();
-    if (!parsed || typeof parsed !== 'object' || !parsed.initializedBaseline) {
-      ui = defaultUiState(baseline);
-      saveUiState();
-      return ui;
+      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(ui));
+    } catch (_) {}
+  }
+
+  function ensureReadBaseline(state) {
+    try {
+      const exists = localStorage.getItem(UI_STORAGE_KEY);
+      if (exists) return;
+    } catch (_) {
+      return;
     }
-    ui = Object.assign(defaultUiState(baseline), parsed);
-    if (!ui.sentReadMap || typeof ui.sentReadMap !== 'object') ui.sentReadMap = {};
-    if (!ui.typoReadMap || typeof ui.typoReadMap !== 'object') ui.typoReadMap = {};
-    if (!ui.starredSents || typeof ui.starredSents !== 'object') ui.starredSents = {};
-    if (!ui.starredUsages || typeof ui.starredUsages !== 'object') ui.starredUsages = {};
-    if (!ui.starredTypos || typeof ui.starredTypos !== 'object') ui.starredTypos = {};
-    if (!ui.typoDiffMap || typeof ui.typoDiffMap !== 'object') ui.typoDiffMap = {};
-    if (ui.viewMode !== 'compact' && ui.viewMode !== 'edit') ui.viewMode = 'compact';
-    if (!['all_done', 'no_hard', 'due_done', 'starred'].includes(ui.quickThreshold)) ui.quickThreshold = 'all_done';
-    if (ui.quickDisplay !== 'card' && ui.quickDisplay !== 'list') ui.quickDisplay = 'card';
-    return ui;
-  }
-
-  function isSentStarred(key) { return !!(ui && key && ui.starredSents[key]); }
-  function isUsageStarred(id) { return !!(ui && id && ui.starredUsages[id]); }
-  function isTypoStarred(key) { return !!(ui && key && ui.starredTypos[String(key).toLowerCase()]); }
-
-  function toggleSentStar(key) {
-    if (!ui || !key) return false;
-    if (ui.starredSents[key]) { delete ui.starredSents[key]; saveUiState(); return false; }
-    ui.starredSents[key] = 1; saveUiState(); return true;
-  }
-  function toggleUsageStar(id) {
-    if (!ui || !id) return false;
-    if (ui.starredUsages[id]) { delete ui.starredUsages[id]; saveUiState(); return false; }
-    ui.starredUsages[id] = 1; saveUiState(); return true;
-  }
-  function toggleTypoStar(key) {
-    if (!ui || !key) return false;
-    const k = String(key).toLowerCase();
-    if (ui.starredTypos[k]) { delete ui.starredTypos[k]; saveUiState(); return false; }
-    ui.starredTypos[k] = 1; saveUiState(); return true;
-  }
-
-  /* -------------------------------------------------------------------
-     Typo Lexical Difficulty Classifier (L1 基礎 / L2 進階 / L3 高難)
-     ------------------------------------------------------------------- */
-  function inferTypoDifficulty(word, typoKey) {
-    const raw = String(word || typoKey || '').trim();
-    const k = String(typoKey || raw).trim().toLowerCase();
-    if (ui && k && [1, 2, 3].includes(Number(ui.typoDiffMap[k]))) {
-      return { level: Number(ui.typoDiffMap[k]), manual: true };
-    }
-    const lower = raw.toLowerCase();
-    const alpha = lower.replace(/[^a-z]/g, '');
-    const len = alpha.length;
-    if (!len) return { level: 1, manual: false };
-
-    let score = 0;
-    // Word length
-    if (len >= 11) score += 3.0;
-    else if (len >= 9) score += 2.2;
-    else if (len >= 7) score += 1.1;
-    else if (len >= 6) score += 0.5;
-
-    // Multi-word / hyphen / apostrophe
-    if (/[\s\-']/.test(lower)) score += 0.7;
-
-    // Double letters (repeated consonants or tricky medial pairs)
-    const doubleMatches = alpha.match(/([a-z])\1/g) || [];
-    const hardDoubles = doubleMatches.filter(p => !/^(ee|oo)$/.test(p));
-    if (doubleMatches.length >= 2) score += 1.5;
-    else if (hardDoubles.length >= 1 && len >= 6) score += 0.8;
-    else if (doubleMatches.length >= 1 && len >= 8) score += 0.6;
-
-    // Tricky silent letters / rare digraphs / French-Latin roots
-    if (/(ph|gh|gn|kn|wr|ps|mb$|bt|sc[ei]|dg|tch|ough|augh|que|gue|rh|mn|xc)/.test(alpha)) score += 1.1;
-    if (/(cious|tious|eous|cial|tial|ible|ence|ance|ary$|ery$|ory$|sophy|logy|cracy|eu|eau|iety|ient|ience|eous|rnm|nm)/.test(alpha)) score += 1.2;
-    if (/(ei|ie|tion|sion|able|ally|ically|ious|ure|ary|ory)/.test(alpha)) score += 0.5;
-    if (/[a-z]y[a-z]/.test(alpha)) score += 0.5; // medial y (rhythm, symbol, bicycle, mystery)
-    // Hard consonant clusters
-    if (/[bcdfghjklmnpqrstvwxyz]{4,}/.test(alpha)) score += 0.8;
-
-    const level = score >= 2.8 ? 3 : score >= 1.2 ? 2 : 1;
-    return { level, manual: false };
-  }
-
-  function setTypoDifficulty(typoKey, level) {
-    if (!ui || !typoKey) return;
-    const k = String(typoKey).trim().toLowerCase();
-    if ([1, 2, 3].includes(Number(level))) ui.typoDiffMap[k] = Number(level);
-    else delete ui.typoDiffMap[k];
+    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
+    const maxAt = logs.reduce((m, l) => Math.max(m, Number(l?.importedAt) || 0), 0);
+    const seedAt = maxAt || Date.now();
+    ui.readLogBaselineAt = seedAt;
+    ui.lastReadUsageAt = seedAt;
+    ui.lastReadTypoAt = seedAt;
     saveUiState();
   }
 
-  function renderDiffBadgeHtml(word, typoKey, clickable = true) {
-    const { level, manual } = inferTypoDifficulty(word, typoKey);
-    const meta = DIFF_META[level] || DIFF_META[1];
-    const title = manual
-      ? `難度：${meta.label}（${meta.short}・手動設定，點一下切換）`
-      : `難度：${meta.label}（${meta.short}・自動推算，點一下切換）`;
-    if (clickable && typoKey) {
-      return `<button type="button" class="eb-diff-pill ${meta.cls} ${manual ? 'is-manual' : ''}" data-t-diff="${esc(typoKey)}" title="${esc(title)}">${meta.short}${manual ? '·' : ''}</button>`;
-    }
-    return `<span class="eb-diff-pill ${meta.cls} ${manual ? 'is-manual' : ''}" title="${esc(title)}">${meta.short}</span>`;
+  function clearStabilityLocks() {
+    sessionKeepIds.clear();
+    lockedGroupOrder = null;
+    lockedFlatOrder = null;
   }
 
-  /* -------------------------------------------------------------------
-     String Normalization & Strict Left-to-Right Highlight Helpers
-     ------------------------------------------------------------------- */
   function normZhKey(s) {
     return String(s || '')
-      .replace(/[\s\u3000]+/g, '')
-      .replace(/[，,。.！!？?；;：:「」『』（）()、]/g, '')
-      .trim()
+      .replace(/\s+/g, '')
+      .replace(/[。？！；，、,.?!;:'"“”‘’]/g, '')
       .toLowerCase();
   }
 
-  function findRangeInText(haystack, needle, used) {
-    const h = String(haystack || '');
-    const n = String(needle || '').trim();
-    if (!h || !n) return null;
-    const hl = h.toLowerCase();
-    const nl = n.toLowerCase();
-    let from = 0;
-    while (from < hl.length) {
-      const idx = hl.indexOf(nl, from);
-      if (idx === -1) break;
-      const end = idx + n.length;
-      const overlaps = used.some(r => idx < r.end && end > r.start);
-      if (!overlaps) return { start: idx, end };
-      from = idx + 1;
+  function ensureSentenceGroupOption() {
+    const grpSel = document.getElementById('usage-group-by');
+    if (!grpSel) return;
+    if (!grpSel.querySelector('option[value="sentence"]')) {
+      const opt = document.createElement('option');
+      opt.value = 'sentence';
+      opt.textContent = '依句子合併（一次看全錯）';
+      grpSel.insertBefore(opt, grpSel.firstChild);
+      grpSel.value = 'sentence';
     }
-    return null;
   }
 
+  /* -------------------------------------------------------------------
+     Spelling Difficulty Classifier (transparent lexical heuristic + manual override)
+     ------------------------------------------------------------------- */
+  function estimateTypoDifficulty(word) {
+    const raw = String(word || '').trim();
+    const w = raw.toLowerCase();
+    const alpha = w.replace(/[^a-z]/g, '');
+    const len = alpha.length;
+    if (!len) return { level: 'easy', score: 0 };
+
+    let score = 0;
+    if (len <= 5) score += 18;
+    else if (len <= 7) score += 34;
+    else if (len <= 9) score += 50;
+    else if (len <= 11) score += 64;
+    else score += 78;
+
+    // Double letters (common GSAT trap: accommodate, necessary, embarrass, occurred)
+    const doubles = alpha.match(/([a-z])\1/g) || [];
+    if (doubles.length >= 2) score += 26;
+    else if (doubles.length === 1) score += 14;
+
+    // Confusing vowel clusters & tricky endings
+    const trapMatches = [
+      /(ie|ei)/,
+      /(ough|augh|eigh)/,
+      /(eous|ious|uous|eous)/,
+      /(ence|ance|ency|ancy)/,
+      /(ible|able)/,
+      /(tion|sion|cian|tial|cial|ssion)/,
+      /(ary|ery|ory)$/,
+      /(sch|chr|rh|ph|ps|pt|pn|gn|kn|wr)/,
+      /(mb|mn|bt)$/,
+      /sc(?=[eiy])/,
+      /qu/
+    ];
+    let trapHits = 0;
+    trapMatches.forEach(rx => { if (rx.test(alpha)) trapHits += 1; });
+    score += Math.min(34, trapHits * 11);
+
+    // Multi-word / hyphen / apostrophe phrase
+    if (/[\s'-]/.test(w)) score += 10;
+
+    let level = 'easy';
+    if (score >= 72) level = 'hard';
+    else if (score >= 45) level = 'mid';
+    return { level, score };
+  }
+
+  function resolveTypoDifficulty(typoKey, word) {
+    const k = String(typoKey || word || '').trim().toLowerCase();
+    const manual = k && ui.typoDifficulty[k];
+    if (manual === 'easy' || manual === 'mid' || manual === 'hard') {
+      return { level: manual, manual: true, autoLevel: estimateTypoDifficulty(word).level };
+    }
+    const est = estimateTypoDifficulty(word);
+    return { level: est.level, manual: false, autoLevel: est.level, score: est.score };
+  }
+
+  function cycleTypoDifficulty(typoKey, word) {
+    const k = String(typoKey || word || '').trim().toLowerCase();
+    if (!k) return null;
+    const cur = ui.typoDifficulty[k] || 'auto';
+    const next = TYPO_DIFF_CYCLE[(TYPO_DIFF_CYCLE.indexOf(cur) + 1) % TYPO_DIFF_CYCLE.length];
+    if (next === 'auto') delete ui.typoDifficulty[k];
+    else ui.typoDifficulty[k] = next;
+    saveUiState();
+    return resolveTypoDifficulty(k, word);
+  }
+
+  /* -------------------------------------------------------------------
+     Starred Bookmark Helpers (completely independent from SRS mastery)
+     ------------------------------------------------------------------- */
+  function isSentenceStarred(sentKey) {
+    return !!ui.starredSentences[sentKey];
+  }
+  function isUsageStarred(uid) {
+    return !!ui.starredUsages[uid];
+  }
+  function isTypoStarred(typoKey) {
+    const k = String(typoKey || '').trim().toLowerCase();
+    return !!(k && ui.starredTypos[k]);
+  }
+  function toggleSentenceStar(sentKey) {
+    if (!sentKey) return false;
+    if (ui.starredSentences[sentKey]) delete ui.starredSentences[sentKey];
+    else ui.starredSentences[sentKey] = true;
+    saveUiState();
+    return !!ui.starredSentences[sentKey];
+  }
+  function toggleUsageStar(uid) {
+    if (!uid) return false;
+    if (ui.starredUsages[uid]) delete ui.starredUsages[uid];
+    else ui.starredUsages[uid] = true;
+    saveUiState();
+    return !!ui.starredUsages[uid];
+  }
+  function toggleTypoStar(typoKey) {
+    const k = String(typoKey || '').trim().toLowerCase();
+    if (!k) return false;
+    if (ui.starredTypos[k]) delete ui.starredTypos[k];
+    else ui.starredTypos[k] = true;
+    saveUiState();
+    return !!ui.starredTypos[k];
+  }
+
+  /* -------------------------------------------------------------------
+     New AI Import Unread / Red-Dot Helpers
+     ------------------------------------------------------------------- */
+  function isSentenceUnread(g) {
+    if (!g || !g.latestLogAt) return false;
+    const seenAt = Math.max(
+      Number(ui.readLogBaselineAt) || 0,
+      Number(ui.lastReadUsageAt) || 0,
+      Number(ui.readSentenceMap[g.key]) || 0
+    );
+    return g.latestLogAt > seenAt;
+  }
+
+  function markSentenceRead(sentKey, latestLogAt) {
+    if (!sentKey || !latestLogAt) return false;
+    const prev = Number(ui.readSentenceMap[sentKey]) || 0;
+    if (latestLogAt <= Math.max(Number(ui.readLogBaselineAt) || 0, Number(ui.lastReadUsageAt) || 0, prev)) {
+      return false;
+    }
+    ui.readSentenceMap[sentKey] = latestLogAt;
+    saveUiState();
+    return true;
+  }
+
+  function getLatestTypoLogMap(state) {
+    const map = new Map(); // lower(correct) -> max importedAt
+    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
+    logs.forEach(l => {
+      const ts = Number(l?.importedAt) || 0;
+      if (!ts) return;
+      (Array.isArray(l.typos) ? l.typos : []).forEach(t => {
+        const k = String(t?.correct || '').trim().toLowerCase();
+        if (!k) return;
+        if (ts > (map.get(k) || 0)) map.set(k, ts);
+      });
+    });
+    return map;
+  }
+
+  function isTypoUnread(typoKey, typoLogMap) {
+    const k = String(typoKey || '').trim().toLowerCase();
+    const latest = typoLogMap.get(k) || 0;
+    if (!latest) return false;
+    const seenAt = Math.max(
+      Number(ui.readLogBaselineAt) || 0,
+      Number(ui.lastReadTypoAt) || 0,
+      Number(ui.readTypoMap[k]) || 0
+    );
+    return latest > seenAt;
+  }
+
+  function markTypoRead(typoKey, latestTs) {
+    const k = String(typoKey || '').trim().toLowerCase();
+    if (!k || !latestTs) return false;
+    const prev = Number(ui.readTypoMap[k]) || 0;
+    if (latestTs <= Math.max(Number(ui.readLogBaselineAt) || 0, Number(ui.lastReadTypoAt) || 0, prev)) return false;
+    ui.readTypoMap[k] = latestTs;
+    saveUiState();
+    return true;
+  }
+
+  function getUnreadZeroErrLogs(state, allGroups) {
+    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
+    const seenGroupQIds = new Set();
+    const seenGroupZhs = new Set();
+    allGroups.forEach(g => {
+      if (g.items.length > 0) {
+        if (g.qId) seenGroupQIds.add(g.qId);
+        const zk = normZhKey(g.zh);
+        if (zk) seenGroupZhs.add(zk);
+      }
+    });
+    const out = new Map();
+    logs.forEach(l => {
+      const ts = Number(l?.importedAt) || 0;
+      if (!ts) return;
+      const zk = normZhKey(l?.zh);
+      if ((l?.id && seenGroupQIds.has(l.id)) || (zk && seenGroupZhs.has(zk))) return;
+      const key = l?.id ? `zq:${l.id}` : `zz:${zk || l.uid}`;
+      const seenAt = Math.max(
+        Number(ui.readLogBaselineAt) || 0,
+        Number(ui.lastReadUsageAt) || 0,
+        Number(ui.readSentenceMap[key]) || 0
+      );
+      if (ts > seenAt) {
+        const cur = out.get(key);
+        if (!cur || ts > cur.importedAt) {
+          out.set(key, { key, zh: l.zh || '（無標題句）', score: l.score, maxScore: l.maxScore || 4, typoCount: (l.typos || []).length, importedAt: ts });
+        }
+      }
+    });
+    return Array.from(out.values()).sort((a, b) => b.importedAt - a.importedAt);
+  }
+
+  function getUnreadCounts(state) {
+    const usages = Array.isArray(state?.usages) ? state.usages : [];
+    const allGroups = buildSentenceGroups(usages.map(normalizeUsageItem), state, { preserveOrder: true });
+    const unreadUsageGroups = allGroups.filter(isSentenceUnread).length;
+    const unreadZeroLogs = getUnreadZeroErrLogs(state, allGroups);
+    const typoLogMap = getLatestTypoLogMap(state);
+    const unreadTypos = Object.keys(state?.typos || {}).filter(tk => isTypoUnread(tk, typoLogMap)).length;
+    return {
+      usage: unreadUsageGroups,
+      zeroErr: unreadZeroLogs.length,
+      zeroLogs: unreadZeroLogs,
+      typos: unreadTypos,
+      total: unreadUsageGroups + unreadZeroLogs.length + unreadTypos,
+      allGroups
+    };
+  }
+
+  function syncNavRedDot(state) {
+    const errNav = document.querySelector('.nav-item[data-view="errors"]');
+    if (!errNav) return;
+    const counts = getUnreadCounts(state || B()?.getState());
+    let dot = document.getElementById('eb-nav-new-dot');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.id = 'eb-nav-new-dot';
+      dot.className = 'eb-nav-new-dot';
+      dot.title = '有新匯入的批改紀錄';
+      const labelSpan = errNav.querySelector('span');
+      if (labelSpan) labelSpan.appendChild(dot);
+      else errNav.appendChild(dot);
+    }
+    dot.style.display = counts.total > 0 ? 'inline-block' : 'none';
+    const uDot = document.getElementById('eb-tab-dot-usage');
+    if (uDot) uDot.style.display = (counts.usage + counts.zeroErr) > 0 ? 'inline-block' : 'none';
+    const tDot = document.getElementById('eb-tab-dot-typos');
+    if (tDot) tDot.style.display = counts.typos > 0 ? 'inline-block' : 'none';
+    return counts;
+  }
+
+  /* -------------------------------------------------------------------
+     5-second Floating Undo Bar
+     ------------------------------------------------------------------- */
+  function hideUndoBar() {
+    if (undoTimer) {
+      clearTimeout(undoTimer);
+      undoTimer = null;
+    }
+    undoHandler = null;
+    const bar = document.getElementById('eb-undo-bar');
+    if (bar) bar.classList.remove('show');
+  }
+
+  function showUndoBar(message, onUndo) {
+    let bar = document.getElementById('eb-undo-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'eb-undo-bar';
+      bar.className = 'eb-undo-bar';
+      bar.innerHTML =
+        '<span class="eb-undo-msg" id="eb-undo-msg"></span>' +
+        '<button type="button" class="eb-undo-btn" id="eb-undo-act">復原</button>' +
+        '<button type="button" class="eb-undo-close" id="eb-undo-close" aria-label="關閉">×</button>' +
+        '<span class="eb-undo-prog" id="eb-undo-prog"></span>';
+      document.body.appendChild(bar);
+      bar.querySelector('#eb-undo-act').addEventListener('click', () => {
+        const fn = undoHandler;
+        hideUndoBar();
+        if (typeof fn === 'function') fn();
+      });
+      bar.querySelector('#eb-undo-close').addEventListener('click', hideUndoBar);
+    }
+    if (undoTimer) clearTimeout(undoTimer);
+    undoHandler = onUndo;
+    const msgEl = bar.querySelector('#eb-undo-msg');
+    if (msgEl) msgEl.textContent = message;
+    const prog = bar.querySelector('#eb-undo-prog');
+    if (prog) {
+      prog.classList.remove('running');
+      void prog.offsetWidth; // restart CSS transition
+      prog.classList.add('running');
+    }
+    bar.classList.add('show');
+    undoTimer = setTimeout(() => {
+      hideUndoBar();
+    }, 5000);
+  }
 
   function highlightMultiHtml(sentence, items) {
     const text = String(sentence || '');
@@ -308,345 +513,247 @@
     return { html: out, matchedNums, matchedKeys, posMap };
   }
 
-  /* -------------------------------------------------------------------
-     Unread Red-Dot Computations (AI Logs Baseline & Zero-Usage Alerts)
-     ------------------------------------------------------------------- */
-  function buildTypoLogTsMap(state) {
-    const map = new Map();
-    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
-    for (const l of logs) {
-      const ts = Number(l?.importedAt) || 0;
-      if (!ts) continue;
-      const typos = Array.isArray(l?.typos) ? l.typos : [];
-      for (const tp of typos) {
-        const k = String(tp?.correct || '').trim().toLowerCase();
-        if (!k) continue;
-        if (!map.has(k) || ts > map.get(k)) map.set(k, ts);
-      }
-    }
-    return map;
-  }
+  function buildSentenceGroups(list, state, opts = {}) {
+    const questions = Array.isArray(state.questions) ? state.questions : [];
+    const logs = Array.isArray(state.aiLogs) ? state.aiLogs : [];
+    const typosObj = state.typos || {};
+    const now = opts.now || Date.now();
 
-  function isSentUnread(g) {
-    if (!ui || !g) return false;
-    const latest = Number(g.latestLogTs) || 0;
-    if (!latest) return false;
-    const seen = Math.max(Number(ui.usageSeenAt) || 0, Number(ui.sentReadMap[g.key]) || 0);
-    return latest > seen;
-  }
-
-  function isTypoUnread(typoKey, typoLogTsMap) {
-    if (!ui || !typoKey) return false;
-    const k = String(typoKey).trim().toLowerCase();
-    const latest = typoLogTsMap.get(k) || 0;
-    if (!latest) return false;
-    const seen = Math.max(Number(ui.typoSeenAt) || 0, Number(ui.typoReadMap[k]) || 0);
-    return latest > seen;
-  }
-
-  function getUnreadZeroUsageLogs(state) {
-    if (!ui) return [];
-    const seen = Math.max(Number(ui.usageSeenAt) || 0, Number(ui.zeroUsageDismissedAt) || 0);
-    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
-    const byKey = new Map();
-    for (const l of logs) {
-      const ts = Number(l?.importedAt) || 0;
-      if (!ts || ts <= seen) continue;
-      const us = Array.isArray(l?.usages) ? l.usages : [];
-      if (us.length > 0) continue;
-      const key = normZhKey(l?.zh) || String(l?.zh || '').trim();
-      if (!key) continue;
-      const prev = byKey.get(key);
-      if (!prev || ts > prev.ts) {
-        byKey.set(key, {
-          key,
-          zh: l.zh || '（無題幹）',
-          ts,
-          score: Number(l?.score) || 0,
-          typoCount: Array.isArray(l?.typos) ? l.typos.length : 0
-        });
-      }
-    }
-    return Array.from(byKey.values()).sort((a, b) => b.ts - a.ts);
-  }
-
-  function markSentenceRead(sentKey, ts = Date.now()) {
-    if (!ui || !sentKey) return;
-    const prev = Number(ui.sentReadMap[sentKey]) || 0;
-    if (ts > prev) {
-      ui.sentReadMap[sentKey] = ts;
-      saveUiState();
-    }
-  }
-
-  function computeUnreadStats(state) {
-    ensureUiState(state);
-    const allUsages = (state.usages || []).map(normalizeUsageItem);
-    const allGroups = buildSentenceGroups(allUsages, state, 'recent');
-    let unreadSents = 0;
-    for (const g of allGroups) {
-      if (isSentUnread(g)) unreadSents++;
-    }
-    const zeroLogs = getUnreadZeroUsageLogs(state);
-    const typoLogTsMap = buildTypoLogTsMap(state);
-    let unreadTypos = 0;
-    Object.keys(state.typos || {}).forEach(tk => {
-      if (isTypoUnread(tk, typoLogTsMap)) unreadTypos++;
+    const qById = new Map();
+    const qByZh = new Map();
+    questions.forEach(q => {
+      if (q.id) qById.set(q.id, q);
+      const zk = normZhKey(q.zh);
+      if (zk && !qByZh.has(zk)) qByZh.set(zk, q);
     });
-    return {
-      unreadSents,
-      zeroLogs,
-      unreadUsageTotal: unreadSents + zeroLogs.length,
-      unreadTypos,
-      total: unreadSents + zeroLogs.length + unreadTypos,
-      typoLogTsMap,
-      allGroups
+
+    const zhToKey = new Map();
+    const resolveKey = u => {
+      const zKey = normZhKey(u.zh);
+      if (u.qId && qById.has(u.qId)) {
+        const k = `q:${u.qId}`;
+        if (zKey) zhToKey.set(zKey, k);
+        return k;
+      }
+      if (zKey && qByZh.has(zKey)) {
+        const k = `q:${qByZh.get(zKey).id}`;
+        zhToKey.set(zKey, k);
+        return k;
+      }
+      if (u.qId) {
+        const k = `q:${u.qId}`;
+        if (zKey) zhToKey.set(zKey, k);
+        return k;
+      }
+      if (zKey) {
+        if (zhToKey.has(zKey)) return zhToKey.get(zKey);
+        const k = `z:${zKey}`;
+        zhToKey.set(zKey, k);
+        return k;
+      }
+      return `m:${u.id}`;
     };
-  }
 
-  function syncAllUnreadDots(state) {
-    if (!state) {
-      const b = B();
-      if (!b) return null;
-      state = b.getState();
-    }
-    const stats = computeUnreadStats(state);
+    const groups = new Map();
+    list.forEach(u => { if (u.qId) resolveKey(u); });
 
-    // Sidebar nav button red dot
-    const navBtn = document.querySelector('.nav-item[data-view="errors"]');
-    if (navBtn) {
-      let navDot = document.getElementById('eb-nav-dot');
-      if (!navDot) {
-        navDot = document.createElement('span');
-        navDot.id = 'eb-nav-dot';
-        navDot.className = 'eb-nav-dot';
-        navDot.title = '有新批改內容未讀';
-        const cntEl = navBtn.querySelector('#nav-count-err');
-        if (cntEl && cntEl.parentNode) {
-          cntEl.parentNode.insertBefore(navDot, cntEl);
-        } else {
-          navBtn.appendChild(navDot);
-        }
-      }
-      navDot.classList.toggle('show', stats.total > 0);
-      navDot.title = stats.total > 0 ? `有 ${stats.total} 項新批改未讀` : '';
-    }
-
-    // Sub-tab dots
-    const uDot = document.getElementById('eb-tab-dot-usage');
-    if (uDot) {
-      uDot.classList.toggle('show', stats.unreadUsageTotal > 0);
-      uDot.textContent = stats.unreadUsageTotal > 99 ? '99+' : (stats.unreadUsageTotal > 0 ? String(stats.unreadUsageTotal) : '');
-    }
-    const tDot = document.getElementById('eb-tab-dot-typos');
-    if (tDot) {
-      tDot.classList.toggle('show', stats.unreadTypos > 0);
-      tDot.textContent = stats.unreadTypos > 99 ? '99+' : (stats.unreadTypos > 0 ? String(stats.unreadTypos) : '');
-    }
-    const qCnt = document.getElementById('eb-tab-cnt-quick');
-    if (qCnt) {
-      const qc = getQuickGroups(stats.allGroups, ui.quickThreshold).length;
-      qCnt.textContent = qc > 0 ? String(qc) : '';
-    }
-    return stats;
-  }
-
-  /* -------------------------------------------------------------------
-     Sentence Grouping (with Left-to-Right Mixed Ordering + Full Sort)
-     ------------------------------------------------------------------- */
-  function buildSentenceGroups(usagesList, state, sortKey = 'recent') {
-    const groupsMap = new Map();
-    const logs = Array.isArray(state?.aiLogs) ? state.aiLogs : [];
-
-    const logsByZh = new Map();
-    logs.forEach(l => {
-      const k = normZhKey(l?.zh);
-      if (!k) return;
-      if (!logsByZh.has(k)) logsByZh.set(k, []);
-      logsByZh.get(k).push(l);
-    });
-    logsByZh.forEach(arr => arr.sort((a, b) => (Number(b.importedAt) || 0) - (Number(a.importedAt) || 0)));
-
-    const getGroup = (key, seed) => {
-      if (!groupsMap.has(key)) {
-        const matchedLogs = logsByZh.get(key) || [];
-        const latestLog = matchedLogs[0] || null;
-        groupsMap.set(key, {
+    list.forEach(u => {
+      const key = resolveKey(u);
+      if (!groups.has(key)) {
+        const matchedQ = (u.qId && qById.get(u.qId)) || (normZhKey(u.zh) ? qByZh.get(normZhKey(u.zh)) : null) || null;
+        groups.set(key, {
           key,
-          zh: seed.zh || latestLog?.zh || '（未綁定中文題幹）',
-          unit: seed.unit || '綜合練習',
-          diff: latestLog?.diff || inferDifficultyByZh(seed.zh || latestLog?.zh || '', state),
-          logs: matchedLogs,
+          qId: matchedQ ? matchedQ.id : (u.qId || null),
+          question: matchedQ,
+          zh: u.zh || (matchedQ ? matchedQ.zh : ''),
+          unit: u.unit || '',
+          userAnswer: resolveUserAnswer(u) || '',
           items: [],
+          hiddenSiblingCount: 0,
+          logs: [],
           typos: [],
-          orderedErrors: [],
-          originalText: '',
-          latestLogTs: Number(latestLog?.importedAt) || 0,
-          latestTs: Number(latestLog?.importedAt) || 0,
-          dueCount: 0,
-          earliestDue: Infinity,
-          maxSevRank: 1,
+          updatedAt: 0,
+          latestLogAt: 0,
+          sortRecentAt: 0,
+          maxCount: 0,
+          minSevRank: 9,
           totalDeduct: 0,
-          totalCount: 0,
-          minSrsRank: 3,
-          hasStar: false,
-          hasUnread: false
+          minSrsRank: 9,
+          anyDue: false,
+          minNextReviewAt: Number.MAX_SAFE_INTEGER
         });
       }
-      return groupsMap.get(key);
-    };
-
-    usagesList.forEach(u => {
-      const k = normZhKey(u.zh) || `__id_${u.id}`;
-      const g = getGroup(k, u);
+      const g = groups.get(key);
       g.items.push(u);
-      const itemTs = Number(u.createdAt) || Number(u.updatedAt) || 0;
-      if (itemTs > g.latestTs) g.latestTs = itemTs;
-      if (!g.unit || g.unit === '綜合練習') {
-        if (u.unit) g.unit = u.unit;
-      }
+      if (!g.unit && u.unit) g.unit = u.unit;
+      if (!g.zh && u.zh) g.zh = u.zh;
+      if (!g.userAnswer) g.userAnswer = resolveUserAnswer(u) || '';
+      if ((u.updatedAt || 0) > g.updatedAt) g.updatedAt = u.updatedAt || 0;
+      if ((u.count || 1) > g.maxCount) g.maxCount = u.count || 1;
+      const sr = SEV_META[u.severity]?.rank ?? 2;
+      if (sr < g.minSevRank) g.minSevRank = sr;
+      g.totalDeduct += Number(u.deduct) || 0;
+      const srsR = SRS_RANK[u.srs] ?? 0;
+      if (srsR < g.minSrsRank) g.minSrsRank = srsR;
+      if (isUsageDue(u, now)) g.anyDue = true;
+      const nr = u.nextReviewAt || 0;
+      if (nr < g.minNextReviewAt) g.minNextReviewAt = nr;
     });
 
-    groupsMap.forEach(g => {
-      // Find original answer from latest log or matching practice log or usage context
-      let origText = g.logs[0]?.userAnswer || '';
-      if (!origText && g.items[0]?.originalAnswer) origText = g.items[0].originalAnswer;
-      if (!origText && state?.practiceLogs) {
-        const pHit = state.practiceLogs.find(pl => normZhKey(pl.zh) === g.key && pl.userAnswer);
-        if (pHit) origText = pHit.userAnswer;
-      }
-      g.originalText = origText || '';
+    const visibleIds = new Set(list.map(u => u.id));
+    (state.usages || []).forEach(raw => {
+      if (visibleIds.has(raw.id)) return;
+      const k = resolveKey(raw);
+      if (groups.has(k)) groups.get(k).hiddenSiblingCount++;
+    });
 
-      // Attach typos recorded in the latest log (or union matching sentence)
-      const typoSrc = g.logs[0]?.typos || [];
-      const seenT = new Set();
-      typoSrc.forEach(tp => {
-        const wrong = String(tp?.wrong || '').trim();
-        const correct = String(tp?.correct || '').trim();
-        if (!wrong && !correct) return;
-        const tk = correct.toLowerCase();
-        if (tk && seenT.has(tk)) return;
-        if (tk) seenT.add(tk);
-        const stateTypo = tk && state?.typos?.[tk] ? normalizeTypoItem(state.typos[tk]) : null;
-        g.typos.push({
-          wrong,
-          correct,
+    groups.forEach(g => {
+      const zKey = normZhKey(g.zh);
+      g.logs = logs
+        .filter(l => (g.qId && l.id === g.qId) || (zKey && normZhKey(l.zh) === zKey))
+        .sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
+
+      const latestLog = g.logs[0] || null;
+      if (latestLog && latestLog.userAnswer) g.userAnswer = latestLog.userAnswer;
+      g.latestLogAt = Number(latestLog?.importedAt) || 0;
+      g.sortRecentAt = g.latestLogAt || g.updatedAt || 0;
+
+      const typoMap = new Map();
+      g.logs.forEach(l => {
+        (Array.isArray(l.typos) ? l.typos : []).forEach(t => {
+          const corr = String(t.correct || '').trim();
+          if (!corr) return;
+          const tk = corr.toLowerCase();
+          if (!typoMap.has(tk)) {
+            const stored = typosObj[tk] || null;
+            typoMap.set(tk, {
+              key: tk,
+              hasStore: !!stored,
+              correct: corr,
+              wrong: String(t.wrong || '').trim(),
+              meaning: t.meaning || stored?.meaning || '',
+              pos: t.pos || stored?.pos || '',
+              status: stored?.status || 'danger',
+              correctStreak: stored ? (Number(stored.correctStreak) || 0) : 0
+            });
+          }
+        });
+      });
+      Object.entries(typosObj).forEach(([tk, t]) => {
+        if (!t || !zKey || normZhKey(t.context) !== zKey || typoMap.has(tk)) return;
+        const wForms = Object.keys(t.wrongForms || {}).filter(w => w !== '(手動)');
+        typoMap.set(tk, {
           key: tk,
-          note: tp?.note || stateTypo?.note || '',
-          meaning: tp?.meaning || stateTypo?.meaning || '',
-          pos: tp?.pos || stateTypo?.pos || '',
-          status: stateTypo?.status || 'danger',
-          correctStreak: stateTypo ? (stateTypo.correctStreak || 0) : 0,
-          existsInBoard: !!stateTypo
+          hasStore: true,
+          correct: t.correct || tk,
+          wrong: wForms[0] || '',
+          meaning: t.meaning || '',
+          pos: t.pos || '',
+          status: t.status || 'danger',
+          correctStreak: Number(t.correctStreak) || 0
         });
       });
-
-      // Compute exact left-to-right positions in originalText for BOTH usages and typos
-      const used = [];
-      const candidates = [];
-
-      g.items.forEach(u => {
-        const range = findRangeInText(g.originalText, u.wrongPhrase, used);
-        if (range) used.push(range);
-        candidates.push({
-          kind: 'usage',
-          pos: range ? range.start : Infinity,
-          end: range ? range.end : Infinity,
-          range,
-          item: u,
-          text: u.wrongPhrase || '',
-          fallbackOrder: u.wrongPhrase ? 0 : 1
-        });
-      });
-
-      g.typos.forEach(t => {
-        const range = findRangeInText(g.originalText, t.wrong, used);
-        if (range) used.push(range);
-        candidates.push({
-          kind: 'typo',
-          pos: range ? range.start : Infinity,
-          end: range ? range.end : Infinity,
-          range,
-          item: t,
-          text: t.wrong || '',
-          fallbackOrder: 2
-        });
-      });
-
-      // Sort strictly left-to-right inside the sentence!
-      candidates.sort((a, b) => {
-        if (a.pos !== b.pos) return a.pos - b.pos;
-        if (a.fallbackOrder !== b.fallbackOrder) return a.fallbackOrder - b.fallbackOrder;
-        return String(a.item?.id || a.item?.correct || '').localeCompare(String(b.item?.id || b.item?.correct || ''));
-      });
-
-      candidates.forEach((c, idx) => {
-        c.num = idx + 1;
-        if (c.range) c.range.num = idx + 1;
-      });
-      g.orderedErrors = candidates;
-
-      // Aggregate metrics for sentence-level sorting & filtering
-      const srsOrder = { hard: 1, mid: 2, done: 3 };
-      g.dueCount = 0;
-      g.earliestDue = Infinity;
-      g.maxSevRank = 1;
-      g.totalDeduct = 0;
-      g.totalCount = 0;
-      g.minSrsRank = 3;
-      g.items.forEach(u => {
-        if (isUsageDue(u)) g.dueCount++;
-        if (u.srs !== 'done' && (u.nextReviewAt || 0) < g.earliestDue) {
-          g.earliestDue = u.nextReviewAt || 0;
-        }
-        const sr = SEVERITY_META[u.severity]?.rank || 1;
-        if (sr > g.maxSevRank) g.maxSevRank = sr;
-        g.totalDeduct += Number(u.deduct) || 0;
-        g.totalCount += Number(u.count) || 1;
-        const r = srsOrder[u.srs] || 2;
-        if (r < g.minSrsRank) g.minSrsRank = r;
-      });
-
-      g.hasStar = isSentStarred(g.key)
-        || g.items.some(u => isUsageStarred(u.id))
-        || g.typos.some(t => t.key && isTypoStarred(t.key));
-      g.hasUnread = isSentUnread(g);
+      g.typos = Array.from(typoMap.values());
     });
 
-    const groups = Array.from(groupsMap.values());
-    groups.sort((a, b) => {
-      if (sortKey === 'star') {
-        if (a.hasStar !== b.hasStar) return a.hasStar ? -1 : 1;
-      } else if (sortKey === 'due') {
-        const ad = a.dueCount > 0 ? 0 : 1;
-        const bd = b.dueCount > 0 ? 0 : 1;
+    const arr = Array.from(groups.values());
+    if (opts.preserveOrder) return arr;
+
+    const sortMode = opts.sortMode || 'due';
+    arr.sort((a, b) => {
+      if (sortMode === 'due') {
+        const ad = a.anyDue ? 0 : 1;
+        const bd = b.anyDue ? 0 : 1;
         if (ad !== bd) return ad - bd;
-        if (a.dueCount !== b.dueCount) return b.dueCount - a.dueCount;
-        if (a.earliestDue !== b.earliestDue) return a.earliestDue - b.earliestDue;
-      } else if (sortKey === 'severity') {
-        if (a.maxSevRank !== b.maxSevRank) return b.maxSevRank - a.maxSevRank;
-        if (a.totalDeduct !== b.totalDeduct) return b.totalDeduct - a.totalDeduct;
-      } else if (sortKey === 'count') {
-        if (a.totalCount !== b.totalCount) return b.totalCount - a.totalCount;
-      } else if (sortKey === 'srs') {
-        if (a.minSrsRank !== b.minSrsRank) return a.minSrsRank - b.minSrsRank;
+        if (a.minNextReviewAt !== b.minNextReviewAt) return a.minNextReviewAt - b.minNextReviewAt;
+        if (b.maxCount !== a.maxCount) return b.maxCount - a.maxCount;
+        return b.sortRecentAt - a.sortRecentAt;
       }
-      // Default tie-break / 'recent': latest AI import or creation timestamp (NOT review time!)
-      return (b.latestTs - a.latestTs) || (b.latestLogTs - a.latestLogTs) || a.zh.localeCompare(b.zh);
+      if (sortMode === 'severity') {
+        if (a.minSevRank !== b.minSevRank) return a.minSevRank - b.minSevRank;
+        if (b.totalDeduct !== a.totalDeduct) return b.totalDeduct - a.totalDeduct;
+        if (b.maxCount !== a.maxCount) return b.maxCount - a.maxCount;
+        return b.sortRecentAt - a.sortRecentAt;
+      }
+      if (sortMode === 'srs') {
+        if (a.minSrsRank !== b.minSrsRank) return a.minSrsRank - b.minSrsRank;
+        if (b.maxCount !== a.maxCount) return b.maxCount - a.maxCount;
+        return b.sortRecentAt - a.sortRecentAt;
+      }
+      if (sortMode === 'recent') {
+        return (b.sortRecentAt - a.sortRecentAt) || (b.maxCount - a.maxCount);
+      }
+      // default 'count'
+      return (b.maxCount - a.maxCount) || (b.sortRecentAt - a.sortRecentAt);
     });
-    return groups;
+    return arr;
   }
 
-  function inferDifficultyByZh(zh, state) {
-    const key = normZhKey(zh);
-    if (!key || !Array.isArray(state?.questions)) return 0;
-    const q = state.questions.find(it => normZhKey(it.zh) === key);
-    if (!q) return 0;
-    const b = B();
-    if (b && typeof b.calcDifficulty === 'function') return b.calcDifficulty(q);
-    return Number(q.difficulty) || 0;
+  function applyLockedOrder(arr, keyFn, lockedList) {
+    if (!lockedList || !lockedList.length) return arr;
+    const rank = new Map();
+    lockedList.forEach((k, i) => rank.set(k, i));
+    return arr.slice().sort((a, b) => {
+      const ra = rank.has(keyFn(a)) ? rank.get(keyFn(a)) : 999999;
+      const rb = rank.has(keyFn(b)) ? rank.get(keyFn(b)) : 999999;
+      return ra - rb;
+    });
   }
 
+  function getOrderedMixedMarks(g) {
+    const marks = [];
+    g.items.forEach((u, i) => marks.push({ key: `u:${i}`, type: 'usage', text: u.snippet }));
+    g.typos.forEach((t, i) => marks.push({ key: `t:${i}`, type: 'typo', text: t.wrong }));
+    const hl = g.userAnswer
+      ? highlightMultiHtml(g.userAnswer, marks)
+      : { html: '', matchedNums: new Set(), matchedKeys: new Set(), posMap: new Map() };
+    const ordered = [];
+    g.items.forEach((u, i) => {
+      const key = `u:${i}`;
+      ordered.push({ kind: 'usage', key, item: u, origOrder: i, pos: hl.posMap.get(key) || null });
+    });
+    g.typos.forEach((t, i) => {
+      const key = `t:${i}`;
+      ordered.push({ kind: 'typo', key, item: t, origOrder: g.items.length + i, pos: hl.posMap.get(key) || null });
+    });
+    ordered.sort((a, b) => {
+      if (a.pos && b.pos) return (a.pos.start - b.pos.start) || (a.origOrder - b.origOrder);
+      if (a.pos) return -1;
+      if (b.pos) return 1;
+      return a.origOrder - b.origOrder;
+    });
+    return { hl, ordered };
+  }
+
+  // Quick review pool builder
+  function isGroupQualified(g, threshold, now) {
+    if (!g.items.length) return false;
+    if (threshold === 'no_hard') return g.items.every(u => u.srs === 'mid' || u.srs === 'done');
+    if (threshold === 'done_due') return g.items.every(u => u.srs === 'done') && g.items.some(u => isUsageDue(u, now));
+    // default 'all_done' (b2)
+    return g.items.every(u => u.srs === 'done');
+  }
+
+  function getQuickReviewGroups(state, opts = {}) {
+    const now = opts.now || Date.now();
+    const threshold = opts.threshold || ui.quickThreshold || 'all_done';
+    const starOnly = opts.starOnly != null ? opts.starOnly : quickStarOnly;
+    const allGroups = buildSentenceGroups((state.usages || []).map(normalizeUsageItem), state, { sortMode: 'due', now });
+    return allGroups.filter(g => {
+      if (!isGroupQualified(g, threshold, now)) return false;
+      if (starOnly) {
+        const anyStar = isSentenceStarred(g.key) || g.items.some(u => isUsageStarred(u.id)) || g.typos.some(t => isTypoStarred(t.key));
+        if (!anyStar) return false;
+      }
+      return true;
+    });
+  }
+
+  // Legacy flash modal state (still exposed on window.ErrorBook.openFlashReview for compatibility)
+  let flashQueue = [];
+  let flashIdx = 0;
+  let flashRevealed = false;
+  let flashStats = { reviewed: 0, mastered: 0, hard: 0 };
 
   function B() {
     return window.GSAT_BRIDGE || null;
@@ -800,2021 +907,1743 @@
     return `${mm}/${dd}`;
   }
 
-  function applySrsUpdate(u, newLevel, save = true, touchUpdatedAt = false) {
-    const now = Date.now();
-    u.srs = newLevel;
-    u.lastReviewedAt = now;
-    if (newLevel === 'hard') {
-      u.reviewCount = 0;
-      u.nextReviewAt = now + DAY_MS;
-    } else if (newLevel === 'mid') {
-      u.reviewCount = Math.max(1, u.reviewCount || 1);
-      u.nextReviewAt = now + 3 * DAY_MS;
-    } else {
-      u.reviewCount = (u.reviewCount || 0) + 1;
-      const days = u.reviewCount === 1 ? 7 : u.reviewCount === 2 ? 14 : 30;
-      u.nextReviewAt = now + days * DAY_MS;
-    }
-    if (touchUpdatedAt) u.updatedAt = now;
-    if (save) {
-      const b = B();
-      if (b) b.commitSave();
-    }
-  }
-
-  /* -------------------------------------------------------------------
-     5-Second Undo Floating Bar & Scroll Anchor Helpers
-     ------------------------------------------------------------------- */
-  function ensureUndoBar() {
-    let bar = document.getElementById('eb-undo-bar');
-    if (bar) return bar;
-    bar = document.createElement('div');
-    bar.id = 'eb-undo-bar';
-    bar.className = 'eb-undo-bar';
-    bar.innerHTML = `
-      <span class="eb-undo-msg" id="eb-undo-msg"></span>
-      <button type="button" class="eb-undo-btn" id="eb-undo-act">復原</button>
-      <button type="button" class="eb-undo-close" id="eb-undo-close" aria-label="關閉">×</button>
-      <div class="eb-undo-prog" id="eb-undo-prog"></div>`;
-    document.body.appendChild(bar);
-    bar.querySelector('#eb-undo-act').addEventListener('click', () => {
-      const fn = undoRestoreFn;
-      hideUndoBar();
-      if (typeof fn === 'function') {
-        fn();
-        const b = B();
-        if (b) {
-          b.commitSave();
-          b.showToast('已復原');
-        }
-        renderUsageNotebook();
-        renderTypoBoard();
-        if (activeTab === 'quick') renderQuickReview();
-      }
-    });
-    bar.querySelector('#eb-undo-close').addEventListener('click', hideUndoBar);
-    return bar;
-  }
-
-  function hideUndoBar() {
-    if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
-    undoRestoreFn = null;
-    const bar = document.getElementById('eb-undo-bar');
-    if (bar) bar.classList.remove('show');
-  }
-
-  function showUndo(msg, restoreFn) {
-    const bar = ensureUndoBar();
-    if (undoTimer) clearTimeout(undoTimer);
-    undoRestoreFn = restoreFn;
-    bar.querySelector('#eb-undo-msg').textContent = msg;
-    const prog = bar.querySelector('#eb-undo-prog');
-    prog.style.animation = 'none';
-    // Force reflow to restart progress bar animation cleanly
-    void prog.offsetWidth;
-    prog.style.animation = 'ebUndoProg 5s linear forwards';
-    bar.classList.add('show');
-    undoTimer = setTimeout(hideUndoBar, 5200);
-  }
-
-  function captureAnchor(triggerEl) {
-    const scroller = document.getElementById('main-scroll');
-    if (!scroller || !triggerEl) return null;
-    const card = triggerEl.closest('.eb-sent-card[data-sent-key], .err-card[data-uid], .eb-typo-card[data-tkey]');
-    if (!card) return null;
-    let selector = null;
-    if (card.dataset.sentKey) selector = `.eb-sent-card[data-sent-key="${CSS.escape ? CSS.escape(card.dataset.sentKey) : card.dataset.sentKey.replace(/"/g, '\\"')}"]`;
-    else if (card.dataset.uid) selector = `.err-card[data-uid="${card.dataset.uid}"]`;
-    else if (card.dataset.tkey) selector = `.eb-typo-card[data-tkey="${CSS.escape ? CSS.escape(card.dataset.tkey) : card.dataset.tkey.replace(/"/g, '\\"')}"]`;
-    if (!selector) return null;
-    const sr = scroller.getBoundingClientRect();
-    const cr = card.getBoundingClientRect();
-    return { selector, relTop: cr.top - sr.top, scrollerTop: scroller.scrollTop };
-  }
-
-  function restoreAnchor(anchor) {
-    const scroller = document.getElementById('main-scroll');
-    if (!scroller || !anchor) return;
-    const el = document.querySelector(anchor.selector);
-    if (!el) return;
-    const sr = scroller.getBoundingClientRect();
-    const cr = el.getBoundingClientRect();
-    const diff = (cr.top - sr.top) - anchor.relTop;
-    if (Math.abs(diff) > 1) {
-      scroller.scrollTop += diff;
-    }
-  }
-
-  function snapshotUsage(u) {
-    return {
+  function applySrsUpdate(u, newLevel, save = true, touchSortAt = false) {
+    normalizeUsageItem(u);
+    const prev = {
       srs: u.srs,
       reviewCount: u.reviewCount,
       lastReviewedAt: u.lastReviewedAt,
       nextReviewAt: u.nextReviewAt,
       updatedAt: u.updatedAt
     };
+    const now = Date.now();
+    u.srs = newLevel;
+    u.reviewCount = (u.reviewCount || 0) + 1;
+    u.lastReviewedAt = now;
+    const days = computeIntervalDays(newLevel, u.reviewCount);
+    u.nextReviewAt = now + days * DAY_MS;
+    if (touchSortAt) u.updatedAt = now; // kept false on review clicks to avoid jumping!
+    if (save && B()) {
+      B().commitSave();
+    }
+    return { days, prev };
   }
-  function snapshotTypo(t) {
-    return {
-      totalMistakes: t.totalMistakes,
-      correctStreak: t.correctStreak,
-      status: t.status,
-      lastReviewedAt: t.lastReviewedAt,
-      nextReviewAt: t.nextReviewAt,
-      updatedAt: t.updatedAt
-    };
+
+  function restoreUsageSnapshot(u, snap) {
+    if (!u || !snap) return;
+    u.srs = snap.srs;
+    u.reviewCount = snap.reviewCount;
+    u.lastReviewedAt = snap.lastReviewedAt;
+    u.nextReviewAt = snap.nextReviewAt;
+    u.updatedAt = snap.updatedAt;
+  }
+
+  function captureAnchor(anchorSelector) {
+    const scroller = document.getElementById('main-scroll');
+    const el = anchorSelector ? document.querySelector(anchorSelector) : null;
+    if (!scroller || !el) return null;
+    const scRect = scroller.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    return { selector: anchorSelector, relTop: elRect.top - scRect.top, scrollTop: scroller.scrollTop };
+  }
+
+  function restoreAnchor(anchor) {
+    if (!anchor) return;
+    const scroller = document.getElementById('main-scroll');
+    const el = document.querySelector(anchor.selector);
+    if (!scroller) return;
+    if (el) {
+      const scRect = scroller.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const delta = (elRect.top - scRect.top) - anchor.relTop;
+      if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+    } else {
+      scroller.scrollTop = anchor.scrollTop;
+    }
   }
 
   /* -------------------------------------------------------------------
-     DOM Enhancement (3-Tab Segmented Header, Slim KPI, Foldable Chart,
-     Layered Filters, Compact/Edit Toggle, Quick Review Panel)
+     DOM Enhancements (preserves every original DOM ID from index.html)
      ------------------------------------------------------------------- */
   function ensureEnhancedDOM() {
-    const viewErrors = document.getElementById('view-errors');
-    if (!viewErrors) return false;
-    const bridge = B();
-    if (bridge) ensureUiState(bridge.getState());
-    if (document.getElementById('eb-summary-card')) return true;
+    const view = document.getElementById('view-errors');
+    if (!view) return false;
+    if (view.dataset.ebReady === '1') return true;
+    view.dataset.ebReady = '1';
 
-    const headerCard = viewErrors.firstElementChild;
-    const panelUsage = document.getElementById('panel-usage');
-    const panelTypos = document.getElementById('panel-typos');
-    if (!headerCard || !panelUsage || !panelTypos) return false;
+    // 1. Keep header ultra clean (b2: hide legacy #btn-eb-flash-review; quick review lives in tab 3)
+    const legacyFlash = document.getElementById('btn-eb-flash-review');
+    if (legacyFlash) legacyFlash.style.display = 'none';
+    const printBtn = document.getElementById('btn-open-print-cfg');
+    if (printBtn && printBtn.parentElement && !document.getElementById('eb-head-actions')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'eb-head-actions';
+      wrap.className = 'eb-head-actions';
+      printBtn.parentElement.insertBefore(wrap, printBtn);
+      wrap.appendChild(printBtn);
+    }
 
-    // 1. Expand .seg-tabs to 3 tabs: 用法／文法 | 拼字地雷 | 快速複習
-    const segTabs = headerCard.querySelector('.seg-tabs');
+    // 2. Upgrade .seg-tabs into 3 tabs: 用法／文法 | 拼字地雷 | 快速複習 (a1)
+    const segTabs = view.querySelector('.seg-tabs');
     if (segTabs) {
-      segTabs.classList.add('eb-seg-tabs-3');
-      const tabUsage = segTabs.querySelector('[data-errtab="usage"]');
-      const tabTypos = segTabs.querySelector('[data-errtab="typos"]');
-      if (tabUsage && !tabUsage.querySelector('#eb-tab-dot-usage')) {
-        tabUsage.innerHTML = '<span>用法／文法</span><span class="eb-tab-dot" id="eb-tab-dot-usage"></span>';
+      segTabs.classList.add('eb-seg-3');
+      const uTab = segTabs.querySelector('[data-errtab="usage"]');
+      if (uTab && !document.getElementById('eb-tab-dot-usage')) {
+        uTab.innerHTML = '<span>用法／文法</span><span class="eb-tab-dot" id="eb-tab-dot-usage"></span>';
       }
-      if (tabTypos && !tabTypos.querySelector('#eb-tab-dot-typos')) {
-        tabTypos.innerHTML = '<span>拼字地雷</span><span class="eb-tab-dot" id="eb-tab-dot-typos"></span>';
+      const tTab = segTabs.querySelector('[data-errtab="typos"]');
+      if (tTab && !document.getElementById('eb-tab-dot-typos')) {
+        tTab.innerHTML = '<span>拼字地雷</span><span class="eb-tab-dot" id="eb-tab-dot-typos"></span>';
       }
       if (!segTabs.querySelector('[data-errtab="quick"]')) {
         const qTab = document.createElement('button');
         qTab.type = 'button';
         qTab.className = 'seg-tab';
         qTab.dataset.errtab = 'quick';
-        qTab.innerHTML = '<span>快速複習</span><span class="eb-tab-cnt" id="eb-tab-cnt-quick"></span>';
+        qTab.innerHTML = '<span>快速複習</span><span class="eb-tab-cnt" id="eb-tab-cnt-quick">0</span>';
         segTabs.appendChild(qTab);
       }
+
+      // Slim single-row stats strip + thin mastery bar
+      if (!document.getElementById('eb-compact-stats')) {
+        const strip = document.createElement('div');
+        strip.id = 'eb-compact-stats';
+        strip.className = 'eb-compact-stats';
+        segTabs.insertAdjacentElement('afterend', strip);
+
+        const mastery = document.createElement('div');
+        mastery.id = 'eb-mastery-wrap';
+        mastery.className = 'eb-mastery-wrap';
+        strip.insertAdjacentElement('afterend', mastery);
+      }
     }
 
-    // 2. Keep header clean (b2: do NOT inject #btn-eb-flash-review; keep #btn-open-print-cfg only)
-    const oldFlash = document.getElementById('btn-eb-flash-review');
-    if (oldFlash) oldFlash.style.display = 'none';
+    // 3. Create 3rd panel #panel-quick
+    const panelTypos = document.getElementById('panel-typos');
+    if (panelTypos && !document.getElementById('panel-quick')) {
+      const pq = document.createElement('div');
+      pq.id = 'panel-quick';
+      pq.style.display = 'none';
+      pq.style.flexDirection = 'column';
+      pq.style.gap = '10px';
+      panelTypos.insertAdjacentElement('afterend', pq);
+    }
 
-    // 3. Inject Slim Summary Card (compact single-row KPI + thin mastery bar + due notice)
-    const summaryCard = document.createElement('div');
-    summaryCard.className = 'card eb-summary-card';
-    summaryCard.id = 'eb-summary-card';
-    summaryCard.innerHTML = `
-      <div class="eb-kpi-strip" id="eb-kpi-grid"></div>
-      <div class="eb-mastery-wrap" id="eb-mastery-wrap"></div>
-      <div class="eb-due-banner" id="eb-due-banner"></div>
-    `;
-    headerCard.insertAdjacentElement('afterend', summaryCard);
+    // 4. Zero-error newly graded banner inside #panel-usage
+    const panelUsage = document.getElementById('panel-usage');
+    if (panelUsage && !document.getElementById('eb-zero-new-banner')) {
+      const zBanner = document.createElement('div');
+      zBanner.id = 'eb-zero-new-banner';
+      zBanner.className = 'eb-zero-new-banner';
+      zBanner.style.display = 'none';
+      panelUsage.insertBefore(zBanner, panelUsage.firstChild);
+    }
 
-    // 4. Wrap Weakness Chart inside collapsible <details> (closed by default!)
+    // 5. Collapse weakness chart card by default (slim layout)
     const chartEl = document.getElementById('usage-weak-chart');
-    if (chartEl && chartEl.parentElement && !document.getElementById('eb-chart-fold')) {
-      const oldChartCard = chartEl.parentElement;
-      const maskChk = document.getElementById('chk-mask-answers');
-      const maskLabel = maskChk ? maskChk.closest('label') : null;
+    if (chartEl && !document.getElementById('eb-chart-details')) {
+      const chartCard = chartEl.closest('.card');
+      if (chartCard) {
+        chartCard.classList.add('eb-chart-card');
+        const oldHead = chartCard.querySelector('.card-header');
+        const chkMask = document.getElementById('chk-mask-answers');
+        const maskLabel = chkMask ? chkMask.closest('label') : null;
 
-      const fold = document.createElement('details');
-      fold.className = 'card eb-fold-card';
-      fold.id = 'eb-chart-fold';
-      if (ui?.chartOpen) fold.open = true;
-      fold.innerHTML = `
-        <summary class="eb-fold-summary">
-          <span class="eb-fold-title">弱點分佈圖</span>
-          <span class="eb-fold-hint" id="eb-chart-summary-hint">點開檢視分類統計</span>
-          <span class="eb-fold-chev" aria-hidden="true">▾</span>
-        </summary>
-        <div class="eb-fold-body">
-          <div class="eb-chart-head-right" style="margin-bottom:6px; justify-content:space-between;">
-            <span class="muted" style="font-size:0.74rem;">點擊長條可篩選特定類別</span>
-            <button type="button" class="btn btn-sm" id="btn-eb-clear-cat" style="display:none; padding:2px 8px; min-height:24px; font-size:0.74rem;">清除分類</button>
-          </div>
-          <div class="weak-chart" id="usage-weak-chart"></div>
-        </div>
-      `;
-      oldChartCard.parentElement.replaceChild(fold, oldChartCard);
-      fold.addEventListener('toggle', () => {
-        if (ui) { ui.chartOpen = fold.open; saveUiState(); }
-      });
+        const details = document.createElement('details');
+        details.id = 'eb-chart-details';
+        details.className = 'eb-chart-details';
+        details.open = !!ui.chartOpen;
 
-      // Keep mask label handy so we can move it into advanced filter drawer
-      if (maskLabel) {
-        fold.dataset.hadMask = '1';
-        window.__ebTempMaskLabel = maskLabel;
+        const summary = document.createElement('summary');
+        summary.className = 'eb-chart-summary';
+        summary.innerHTML =
+          '<span class="eb-chart-sum-left"><strong>弱點分佈圖</strong><span class="eb-chart-top-hint" id="eb-chart-top-hint"></span></span>' +
+          '<span class="eb-chart-sum-right" id="eb-chart-sum-right"></span>';
+        details.appendChild(summary);
+
+        const body = document.createElement('div');
+        body.className = 'eb-chart-body';
+        body.appendChild(chartEl);
+        details.appendChild(body);
+
+        const rightSlot = summary.querySelector('#eb-chart-sum-right');
+        const clearCatBtn = document.createElement('button');
+        clearCatBtn.id = 'btn-eb-clear-cat';
+        clearCatBtn.type = 'button';
+        clearCatBtn.className = 'eb-link-btn';
+        clearCatBtn.style.display = 'none';
+        clearCatBtn.textContent = '清除類別';
+        rightSlot.appendChild(clearCatBtn);
+        if (maskLabel) {
+          maskLabel.classList.add('eb-mask-pill');
+          rightSlot.appendChild(maskLabel);
+        }
+
+        chartCard.innerHTML = '';
+        chartCard.appendChild(details);
       }
     }
 
-    // 5. Add zero-usage new-grading banner placeholder right above filter card in #panel-usage
-    if (!document.getElementById('eb-zero-banner')) {
-      const zb = document.createElement('div');
-      zb.id = 'eb-zero-banner';
-      zb.className = 'eb-zero-banner';
-      zb.style.display = 'none';
-      const searchEl = document.getElementById('usage-search');
-      const filterCard = searchEl ? searchEl.closest('.card') : null;
-      if (filterCard && filterCard.parentElement) {
-        filterCard.parentElement.insertBefore(zb, filterCard);
-      }
-    }
-
-    // 6. Rebuild Filter Card into clean layered controls (Search + Mode Toggle + Adv Toggle + +新增 | Chips | Collapsible Adv Drawer)
+    // 6. Streamline filter card inside #panel-usage
     const searchInput = document.getElementById('usage-search');
-    const groupSel = document.getElementById('usage-group-by');
-    const sortSel = document.getElementById('usage-sort-by');
-    const srsFilter = document.getElementById('usage-srs-filter');
-    const addUsageBtn = document.getElementById('btn-add-usage');
+    if (searchInput && !document.getElementById('btn-eb-search-clear')) {
+      const row = searchInput.parentElement;
+      row.classList.add('eb-search-row');
+      const sWrap = document.createElement('div');
+      sWrap.className = 'eb-search-wrap';
+      row.insertBefore(sWrap, searchInput);
+      sWrap.appendChild(searchInput);
 
-    if (searchInput && groupSel && sortSel && srsFilter && addUsageBtn) {
-      const filterCard = searchInput.closest('.card');
-      filterCard.classList.add('eb-filter-card');
+      const clr = document.createElement('button');
+      clr.type = 'button';
+      clr.id = 'btn-eb-search-clear';
+      clr.className = 'eb-search-clear';
+      clr.title = '清除搜尋';
+      clr.textContent = '×';
+      sWrap.appendChild(clr);
 
-      // Add extra group & sort options cleanly
-      if (!groupSel.querySelector('option[value="sentence"]')) {
-        const opt = document.createElement('option');
-        opt.value = 'sentence';
-        opt.textContent = '依原句合併';
-        groupSel.insertBefore(opt, groupSel.firstChild);
-      }
-      if (!groupSel.querySelector('option[value="severity"]')) {
+      // Compact / Edit mode toggle pill
+      const modeBtn = document.createElement('button');
+      modeBtn.type = 'button';
+      modeBtn.id = 'btn-eb-view-mode';
+      modeBtn.className = 'eb-toolbar-btn';
+      modeBtn.title = '切換精簡瀏覽／精批編輯模式';
+      row.appendChild(modeBtn);
+
+      // Advanced filter toggle
+      const advBtn = document.createElement('button');
+      advBtn.type = 'button';
+      advBtn.id = 'btn-eb-adv-toggle';
+      advBtn.className = 'eb-toolbar-btn';
+      advBtn.innerHTML = '篩選<span class="eb-adv-cnt" id="eb-adv-cnt"></span>';
+      row.appendChild(advBtn);
+
+      const grpSel = document.getElementById('usage-group-by');
+      const srtSel = document.getElementById('usage-sort-by');
+      if (grpSel && !grpSel.querySelector('option[value="severity"]')) {
         const opt = document.createElement('option');
         opt.value = 'severity';
         opt.textContent = '依嚴重度分組';
-        groupSel.appendChild(opt);
+        grpSel.appendChild(opt);
       }
-      groupSel.value = 'sentence';
+      if (srtSel) {
+        if (!srtSel.querySelector('option[value="due"]')) {
+          const optDue = document.createElement('option');
+          optDue.value = 'due';
+          optDue.textContent = '到期複習優先';
+          srtSel.insertBefore(optDue, srtSel.firstChild);
+        }
+        if (!srtSel.querySelector('option[value="severity"]')) {
+          const optSev = document.createElement('option');
+          optSev.value = 'severity';
+          optSev.textContent = '扣分與嚴重優先';
+          srtSel.insertBefore(optSev, srtSel.children[1] || null);
+        }
+        // Make recent the gentle default so imported sentences stay in chronological order
+        if (!srtSel.dataset.ebDefaultSet) {
+          srtSel.value = 'recent';
+          srtSel.dataset.ebDefaultSet = '1';
+        }
+      }
 
-      // Ensure sort options: recent (default), due, severity, count, srs, star
-      sortSel.innerHTML = `
-        <option value="recent">最新批改優先</option>
-        <option value="due">到期複習優先</option>
-        <option value="severity">扣分與嚴重優先</option>
-        <option value="count">錯最多次優先</option>
-        <option value="srs">尚未熟練優先</option>
-        <option value="star">星號重點優先</option>
-      `;
-      sortSel.value = (ui && sortSel.querySelector(`option[value="${ui.sortPref}"]`)) ? ui.sortPref : 'recent';
+      const advPanel = document.createElement('div');
+      advPanel.id = 'eb-adv-filters';
+      advPanel.className = 'eb-adv-filters';
+      advPanel.style.display = ui.advFilterOpen ? 'block' : 'none';
 
-      // Build Top Row (Search + Compact/Edit + Adv Filters + +新增)
-      const topRow = document.createElement('div');
-      topRow.className = 'eb-toolbar-row';
-      const searchWrap = document.createElement('div');
-      searchWrap.className = 'eb-search-wrap';
-      searchInput.style.flex = '';
-      searchInput.style.minWidth = '';
-      searchInput.style.padding = '';
-      searchInput.placeholder = '搜尋錯句、中文、正解、備註...';
-      searchWrap.appendChild(searchInput);
-      const clearSearchBtn = document.createElement('button');
-      clearSearchBtn.type = 'button';
-      clearSearchBtn.className = 'eb-search-clear';
-      clearSearchBtn.id = 'btn-eb-search-clear';
-      clearSearchBtn.textContent = '×';
-      clearSearchBtn.setAttribute('aria-label', '清除搜尋');
-      searchWrap.appendChild(clearSearchBtn);
-
-      const modeBtn = document.createElement('button');
-      modeBtn.type = 'button';
-      modeBtn.className = 'btn btn-sm eb-mode-toggle';
-      modeBtn.id = 'btn-eb-mode-toggle';
-      modeBtn.title = '切換精簡瀏覽 / 精批編輯模式';
-
-      const advBtn = document.createElement('button');
-      advBtn.type = 'button';
-      advBtn.className = 'btn btn-sm eb-adv-toggle';
-      advBtn.id = 'btn-eb-adv-toggle';
-      advBtn.innerHTML = '篩選 <span class="eb-adv-cnt" id="eb-adv-cnt"></span>';
-
-      addUsageBtn.textContent = '+ 新增';
-
-      topRow.appendChild(searchWrap);
-      topRow.appendChild(modeBtn);
-      topRow.appendChild(advBtn);
-      topRow.appendChild(addUsageBtn);
-
-      // Build Chips Row (All / 新批改 / ★ 星號 / 今日到期 / 還不熟 / 有點印象 / 已精通)
-      srsFilter.innerHTML = `
-        <button type="button" class="chip active" data-usrs="all">全部</button>
-        <button type="button" class="chip eb-chip-new" data-usrs="new">新批改</button>
-        <button type="button" class="chip eb-chip-star" data-usrs="star">★ 星號</button>
-        <button type="button" class="chip" data-usrs="due">今日到期</button>
-        <button type="button" class="chip" data-usrs="hard">還不熟</button>
-        <button type="button" class="chip" data-usrs="mid">有點印象</button>
-        <button type="button" class="chip" data-usrs="done">已精通</button>
-      `;
-
-      // Build Collapsible Advanced Drawer
-      const advDrawer = document.createElement('div');
-      advDrawer.className = 'eb-adv-filters';
-      advDrawer.id = 'eb-adv-filters';
-      advDrawer.style.display = ui?.advFilterOpen ? 'flex' : 'none';
-
+      const selRow = document.createElement('div');
+      selRow.className = 'eb-select-row';
       const sevSel = document.createElement('select');
-      sevSel.className = 'select eb-mini-sel';
+      sevSel.className = 'select';
       sevSel.id = 'eb-sev-filter';
-      sevSel.innerHTML = `
-        <option value="all">全部嚴重度</option>
-        <option value="high">高風險</option>
-        <option value="mid">中度</option>
-        <option value="low">輕微</option>`;
+      sevSel.innerHTML =
+        '<option value="ALL">全部嚴重度</option>' +
+        '<option value="high">高危</option>' +
+        '<option value="mid">中度</option>' +
+        '<option value="low">輕微</option>';
 
       const unitSel = document.createElement('select');
-      unitSel.className = 'select eb-mini-sel';
+      unitSel.className = 'select';
       unitSel.id = 'eb-unit-filter';
       unitSel.innerHTML = '<option value="ALL">全部單元</option>';
 
-      groupSel.className = 'select eb-mini-sel';
-      sortSel.className = 'select eb-mini-sel';
-
-      const advSelGrid = document.createElement('div');
-      advSelGrid.className = 'eb-adv-sel-grid';
-      advSelGrid.appendChild(groupSel);
-      advSelGrid.appendChild(sortSel);
-      advSelGrid.appendChild(sevSel);
-      advSelGrid.appendChild(unitSel);
-      advDrawer.appendChild(advSelGrid);
-
-      const advFoot = document.createElement('div');
-      advFoot.className = 'eb-adv-foot';
-      if (window.__ebTempMaskLabel) {
-        window.__ebTempMaskLabel.className = 'eb-mask-inline';
-        advFoot.appendChild(window.__ebTempMaskLabel);
-        delete window.__ebTempMaskLabel;
-      } else {
-        advFoot.innerHTML = `<label class="eb-mask-inline"><input type="checkbox" id="chk-mask-answers" /> 遮答案模式</label>`;
-      }
-      const expRow = document.createElement('div');
-      expRow.className = 'eb-adv-exp-row';
-      expRow.innerHTML = `
-        <button type="button" class="btn btn-sm" id="btn-eb-export-csv">匯出 CSV</button>
-        <button type="button" class="btn btn-sm" id="btn-eb-export-md">匯出 MD</button>`;
-      advFoot.appendChild(expRow);
-      advDrawer.appendChild(advFoot);
-
-      filterCard.innerHTML = '';
-      filterCard.appendChild(topRow);
-      filterCard.appendChild(srsFilter);
-      filterCard.appendChild(advDrawer);
-
-      // Meta Bar directly before #usage-list
-      const usageList = document.getElementById('usage-list');
-      if (usageList && !document.getElementById('eb-result-meta')) {
-        const meta = document.createElement('div');
-        meta.id = 'eb-result-meta';
-        meta.className = 'eb-result-meta';
-        usageList.parentElement.insertBefore(meta, usageList);
-      }
+      selRow.appendChild(sevSel);
+      selRow.appendChild(unitSel);
+      if (grpSel) selRow.appendChild(grpSel);
+      if (srtSel) selRow.appendChild(srtSel);
+      advPanel.appendChild(selRow);
+      row.insertAdjacentElement('afterend', advPanel);
     }
 
-    // 7. Upgrade Typo Board Controls (add ★ 星號 chip + 難度篩選 + 難度/星號排序 + search + 標記已讀)
-    const typoFilterRow = document.getElementById('typo-filter-row');
-    if (typoFilterRow) {
-      const typoCard = typoFilterRow.closest('.card');
-      // Add star chip
-      if (!typoFilterRow.querySelector('[data-tfilter="star"]')) {
+    // 7. Upgrade #usage-srs-filter chips with 今日到期, 新批改 (red dot), ★ 星號 (independent toggle)
+    const srsRow = document.getElementById('usage-srs-filter');
+    if (srsRow) {
+      if (!srsRow.querySelector('[data-usrs="due"]')) {
+        const dueChip = document.createElement('button');
+        dueChip.type = 'button';
+        dueChip.className = 'chip';
+        dueChip.dataset.usrs = 'due';
+        dueChip.textContent = '今日到期';
+        const allChip = srsRow.querySelector('[data-usrs="all"]');
+        if (allChip && allChip.nextSibling) srsRow.insertBefore(dueChip, allChip.nextSibling);
+        else srsRow.appendChild(dueChip);
+      }
+      if (!srsRow.querySelector('[data-usrs="new"]')) {
+        const newChip = document.createElement('button');
+        newChip.type = 'button';
+        newChip.className = 'chip';
+        newChip.dataset.usrs = 'new';
+        newChip.innerHTML = '新批改<span class="eb-chip-dot" id="eb-chip-dot-new"></span>';
+        const dueChip = srsRow.querySelector('[data-usrs="due"]');
+        if (dueChip && dueChip.nextSibling) srsRow.insertBefore(newChip, dueChip.nextSibling);
+        else srsRow.appendChild(newChip);
+      }
+      if (!document.getElementById('btn-eb-usage-star-filter')) {
         const starChip = document.createElement('button');
         starChip.type = 'button';
         starChip.className = 'chip eb-chip-star';
-        starChip.dataset.tfilter = 'star';
+        starChip.id = 'btn-eb-usage-star-filter';
         starChip.textContent = '★ 星號';
-        typoFilterRow.insertBefore(starChip, typoFilterRow.querySelector('[data-tfilter="all"]'));
-      }
-      if (typoCard && !document.getElementById('eb-typo-toolbar')) {
-        const tBar = document.createElement('div');
-        tBar.id = 'eb-typo-toolbar';
-        tBar.className = 'eb-typo-toolbar';
-        tBar.innerHTML = `
-          <div class="eb-search-wrap" style="flex:1; min-width:140px;">
-            <input class="input" id="eb-typo-search" placeholder="搜尋單字、詞義或誤拼..." />
-            <button type="button" class="eb-search-clear" id="btn-eb-typo-clear" aria-label="清除搜尋">×</button>
-          </div>
-          <select class="select eb-mini-sel" id="eb-typo-diff-filter" aria-label="依難度篩選">
-            <option value="all">全部難度</option>
-            <option value="1">L1 基礎</option>
-            <option value="2">L2 進階</option>
-            <option value="3">L3 高難</option>
-          </select>
-          <select class="select eb-mini-sel" id="eb-typo-sort" aria-label="拼字排序">
-            <option value="mistakes">錯次多→少</option>
-            <option value="diff_desc">難度高→低</option>
-            <option value="diff_asc">難度低→高</option>
-            <option value="star">星號優先</option>
-            <option value="recent">最新紀錄</option>
-            <option value="alpha">字母 A–Z</option>
-            <option value="streak">連對進度</option>
-          </select>
-        `;
-        typoCard.appendChild(tBar);
-
-        const diffStrip = document.createElement('div');
-        diffStrip.id = 'eb-typo-meta';
-        diffStrip.className = 'eb-typo-meta';
-        const typoList = document.getElementById('typo-list');
-        if (typoList) typoList.parentElement.insertBefore(diffStrip, typoList);
+        const newChip = srsRow.querySelector('[data-usrs="new"]');
+        if (newChip && newChip.nextSibling) srsRow.insertBefore(starChip, newChip.nextSibling);
+        else srsRow.appendChild(starChip);
       }
     }
 
-    // 8. Inject 3rd Panel: #panel-quick (快速複習分頁)
-    if (!document.getElementById('panel-quick')) {
-      const panelQuick = document.createElement('div');
-      panelQuick.id = 'panel-quick';
-      panelQuick.style.display = 'none';
-      panelQuick.className = 'eb-panel-quick';
-      panelQuick.innerHTML = `
-        <div class="card eb-quick-bar">
-          <div class="eb-quick-bar-top">
-            <div class="scroll-row" id="eb-quick-thresholds">
-              <button type="button" class="chip" data-qthr="all_done">全句已精通</button>
-              <button type="button" class="chip" data-qthr="no_hard">無「還不熟」</button>
-              <button type="button" class="chip" data-qthr="due_done">達標且到期</button>
-              <button type="button" class="chip eb-chip-star" data-qthr="starred">★ 星號句</button>
-            </div>
-            <div class="eb-quick-mode-btns">
-              <button type="button" class="btn btn-sm" id="btn-eb-quick-card">單句快刷</button>
-              <button type="button" class="btn btn-sm" id="btn-eb-quick-list">列表快覽</button>
-              <button type="button" class="btn btn-sm" id="btn-eb-quick-shuffle" title="隨機洗牌">洗牌</button>
-            </div>
-          </div>
-          <div class="eb-quick-subinfo" id="eb-quick-subinfo"></div>
-        </div>
-        <div id="eb-quick-stage"></div>
-      `;
-      panelTypos.insertAdjacentElement('afterend', panelQuick);
+    // 8. Result Meta / Export Strip right before #usage-list
+    const usageList = document.getElementById('usage-list');
+    if (usageList && !document.getElementById('eb-result-meta')) {
+      const meta = document.createElement('div');
+      meta.id = 'eb-result-meta';
+      meta.className = 'eb-result-meta';
+      usageList.parentElement.insertBefore(meta, usageList);
     }
 
-    ensureUndoBar();
+    // 9. Enhance #panel-typos with Star filter, Difficulty filter chips, Search, Sort & Meta/Export bar
+    const typoList = document.getElementById('typo-list');
+    if (typoList && !document.getElementById('eb-typo-search')) {
+      const typoCard = typoList.previousElementSibling;
+      if (typoCard) {
+        const fRow = document.getElementById('typo-filter-row');
+        if (fRow && !document.getElementById('btn-eb-typo-star-filter')) {
+          const stChip = document.createElement('button');
+          stChip.type = 'button';
+          stChip.className = 'chip eb-chip-star';
+          stChip.id = 'btn-eb-typo-star-filter';
+          stChip.textContent = '★ 星號';
+          fRow.appendChild(stChip);
+        }
+
+        const diffRow = document.createElement('div');
+        diffRow.className = 'scroll-row eb-typo-diff-row';
+        diffRow.id = 'eb-typo-diff-filter';
+        diffRow.innerHTML =
+          '<button type="button" class="chip active" data-tdiff="ALL">全部難度</button>' +
+          '<button type="button" class="chip" data-tdiff="hard">困難</button>' +
+          '<button type="button" class="chip" data-tdiff="mid">進階</button>' +
+          '<button type="button" class="chip" data-tdiff="easy">基礎</button>';
+        typoCard.appendChild(diffRow);
+
+        const extra = document.createElement('div');
+        extra.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;';
+        extra.innerHTML =
+          '<div class="eb-search-wrap">' +
+          '<input class="input" id="eb-typo-search" placeholder="搜尋拼字、錯誤寫法或例句..." />' +
+          '<button type="button" class="eb-search-clear" id="btn-eb-typo-clear" title="清除搜尋">×</button>' +
+          '</div>' +
+          '<select class="select" id="eb-typo-sort" style="width:auto; min-height:36px; padding:6px 8px; font-size:0.8rem;">' +
+          '<option value="mistakes">錯最多次優先</option>' +
+          '<option value="diff_desc">難度：困難→基礎</option>' +
+          '<option value="diff_asc">難度：基礎→困難</option>' +
+          '<option value="recent">最新錯誤優先</option>' +
+          '<option value="alpha">字母 A→Z</option>' +
+          '<option value="streak">連對進度優先</option>' +
+          '</select>';
+        typoCard.appendChild(extra);
+      }
+
+      if (!document.getElementById('eb-typo-meta')) {
+        const tMeta = document.createElement('div');
+        tMeta.id = 'eb-typo-meta';
+        tMeta.className = 'eb-result-meta';
+        typoList.parentElement.insertBefore(tMeta, typoList);
+      }
+    }
+
+    syncViewModeBtn();
     return true;
   }
 
-  function syncModeAndFilterButtons() {
-    const modeBtn = document.getElementById('btn-eb-mode-toggle');
-    if (modeBtn) {
-      const isCompact = !ui || ui.viewMode === 'compact';
-      modeBtn.textContent = isCompact ? '精簡' : '編輯';
-      modeBtn.classList.toggle('is-edit', !isCompact);
-      modeBtn.title = isCompact ? '目前：精簡瀏覽（點擊切換為精批編輯）' : '目前：精批編輯（點擊切換為精簡瀏覽）';
+  function syncViewModeBtn() {
+    const btn = document.getElementById('btn-eb-view-mode');
+    if (!btn) return;
+    const isEdit = ui.viewMode === 'edit';
+    btn.classList.toggle('active', isEdit);
+    btn.textContent = isEdit ? '精批編輯中' : '精簡瀏覽';
+  }
+
+  function syncAdvBtn() {
+    const btn = document.getElementById('btn-eb-adv-toggle');
+    const cntEl = document.getElementById('eb-adv-cnt');
+    const panel = document.getElementById('eb-adv-filters');
+    if (panel) panel.style.display = ui.advFilterOpen ? 'block' : 'none';
+    if (btn) btn.classList.toggle('active', !!ui.advFilterOpen);
+    let activeCnt = 0;
+    if (usageSevFilter !== 'ALL') activeCnt++;
+    if (usageUnitFilter !== 'ALL') activeCnt++;
+    if (usageCatFilter !== 'ALL') activeCnt++;
+    if (cntEl) {
+      cntEl.textContent = activeCnt ? String(activeCnt) : '';
+      cntEl.style.display = activeCnt ? 'inline-flex' : 'none';
     }
-    const advDrawer = document.getElementById('eb-adv-filters');
-    const advBtn = document.getElementById('btn-eb-adv-toggle');
-    const advCnt = document.getElementById('eb-adv-cnt');
-    const activeAdv = (usageSevFilter !== 'all' ? 1 : 0) + (usageUnitFilter !== 'ALL' ? 1 : 0);
-    if (advCnt) {
-      advCnt.textContent = activeAdv > 0 ? String(activeAdv) : '';
-      advCnt.style.display = activeAdv > 0 ? 'inline-flex' : 'none';
-    }
-    if (advDrawer && advBtn) {
-      advDrawer.style.display = ui?.advFilterOpen ? 'flex' : 'none';
-      advBtn.classList.toggle('is-open', !!ui?.advFilterOpen);
-    }
+  }
+
+  /* -------------------------------------------------------------------
+     Filtering & Sorting helpers
+     ------------------------------------------------------------------- */
+  function getFilteredUsages(stateOpt) {
+    const state = stateOpt || B().getState();
+    const now = Date.now();
+    const kwEl = document.getElementById('usage-search');
+    const kw = kwEl ? kwEl.value.trim().toLowerCase() : '';
+    const srtEl = document.getElementById('usage-sort-by');
+    const srt = srtEl ? srtEl.value : 'recent';
+
+    // Precompute sentence-level unread & star lookup for cross-item filtering
+    const allGroups = buildSentenceGroups((state.usages || []).map(normalizeUsageItem), state, { preserveOrder: true, now });
+    const unreadUsageIds = new Set();
+    const starredGroupUsageIds = new Set();
+    allGroups.forEach(g => {
+      if (isSentenceUnread(g)) g.items.forEach(x => unreadUsageIds.add(x.id));
+      const anyGrpStar = isSentenceStarred(g.key) || g.items.some(x => isUsageStarred(x.id)) || g.typos.some(t => isTypoStarred(t.key));
+      if (anyGrpStar) g.items.forEach(x => starredGroupUsageIds.add(x.id));
+    });
+
+    const grpEl = document.getElementById('usage-group-by');
+    const isSentMode = (grpEl ? grpEl.value : 'sentence') === 'sentence';
+
+    const list = (state.usages || []).map(normalizeUsageItem).filter(u => {
+      if (usageCatFilter !== 'ALL' && (u.category || '其他') !== usageCatFilter) return false;
+      if (usageSevFilter !== 'ALL' && u.severity !== usageSevFilter) return false;
+      if (usageUnitFilter !== 'ALL' && (u.unit || '未標註') !== usageUnitFilter) return false;
+      if (kw) {
+        const hay = `${u.zh || ''} ${u.snippet || ''} ${u.correction || ''} ${u.note || ''} ${u.category || ''} ${u.unit || ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      if (usageStarOnly) {
+        const okStar = isSentMode ? starredGroupUsageIds.has(u.id) : isUsageStarred(u.id);
+        if (!okStar && !sessionKeepIds.has(u.id)) return false;
+      }
+      if (sessionKeepIds.has(u.id)) return true; // Anti-jump: keep just-reviewed item visible until filter changes
+      if (usageSrsFilter === 'due' && !isUsageDue(u, now)) return false;
+      if (usageSrsFilter === 'new' && !unreadUsageIds.has(u.id)) return false;
+      if (usageSrsFilter !== 'all' && usageSrsFilter !== 'due' && usageSrsFilter !== 'new' && u.srs !== usageSrsFilter) return false;
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (srt === 'due') {
+        const ad = isUsageDue(a, now) ? 0 : 1;
+        const bd = isUsageDue(b, now) ? 0 : 1;
+        if (ad !== bd) return ad - bd;
+        const at = a.nextReviewAt || 0;
+        const bt = b.nextReviewAt || 0;
+        if (at !== bt) return at - bt;
+        return b.count - a.count;
+      }
+      if (srt === 'severity') {
+        const sr = (SEV_META[a.severity]?.rank ?? 2) - (SEV_META[b.severity]?.rank ?? 2);
+        if (sr !== 0) return sr;
+        if ((b.deduct || 0) !== (a.deduct || 0)) return (b.deduct || 0) - (a.deduct || 0);
+        return b.count - a.count;
+      }
+      if (srt === 'recent') return (b.updatedAt || 0) - (a.updatedAt || 0);
+      if (srt === 'srs') {
+        const r = (SRS_RANK[a.srs] ?? 0) - (SRS_RANK[b.srs] ?? 0);
+        if (r !== 0) return r;
+        return b.count - a.count;
+      }
+      return (b.count - a.count) || ((b.updatedAt || 0) - (a.updatedAt || 0));
+    });
+
+    return list;
+  }
+
+  function syncUnitOptions() {
+    const unitSel = document.getElementById('eb-unit-filter');
+    if (!unitSel) return;
+    const state = B().getState();
+    const units = Array.from(new Set(state.usages.map(u => u.unit || '未標註'))).sort();
+    if (usageUnitFilter !== 'ALL' && !units.includes(usageUnitFilter)) usageUnitFilter = 'ALL';
+    const prev = usageUnitFilter;
+    unitSel.innerHTML =
+      '<option value="ALL">全部單元</option>' +
+      units.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+    unitSel.value = prev;
   }
 
   function syncSrsChipUI() {
-    document.querySelectorAll('#usage-srs-filter .chip').forEach(c => {
+    document.querySelectorAll('#usage-srs-filter .chip[data-usrs]').forEach(c => {
       c.classList.toggle('active', c.dataset.usrs === usageSrsFilter);
     });
+    const stBtn = document.getElementById('btn-eb-usage-star-filter');
+    if (stBtn) stBtn.classList.toggle('active', usageStarOnly);
+  }
+
+  function syncTypoChipUI() {
+    document.querySelectorAll('#typo-filter-row .chip[data-tfilter]').forEach(c => {
+      c.classList.toggle('active', c.dataset.tfilter === typoFilter);
+    });
+    document.querySelectorAll('#eb-typo-diff-filter .chip[data-tdiff]').forEach(c => {
+      c.classList.toggle('active', c.dataset.tdiff === typoDiffFilter);
+    });
+    const stBtn = document.getElementById('btn-eb-typo-star-filter');
+    if (stBtn) stBtn.classList.toggle('active', typoStarOnly);
   }
 
   function switchErrTab(tab) {
-    if (!['usage', 'typos', 'quick'].includes(tab)) tab = 'usage';
-    activeTab = tab;
-    sessionKeepIds.clear();
-    sessionKeepSentKeys.clear();
+    activeTab = (tab === 'typos' || tab === 'quick') ? tab : 'usage';
+    clearStabilityLocks();
     document.querySelectorAll('#view-errors .seg-tab').forEach(x => {
-      x.classList.toggle('active', x.dataset.errtab === tab);
+      x.classList.toggle('active', x.dataset.errtab === activeTab);
     });
     const pu = document.getElementById('panel-usage');
     const pt = document.getElementById('panel-typos');
     const pq = document.getElementById('panel-quick');
-    if (pu) pu.style.display = tab === 'usage' ? 'flex' : 'none';
-    if (pt) pt.style.display = tab === 'typos' ? 'flex' : 'none';
-    if (pq) pq.style.display = tab === 'quick' ? 'flex' : 'none';
-    if (tab === 'usage') autoResizeAllNotes();
-    if (tab === 'quick') renderQuickReview();
-    syncAllUnreadDots();
+    if (pu) pu.style.display = activeTab === 'usage' ? 'flex' : 'none';
+    if (pt) pt.style.display = activeTab === 'typos' ? 'flex' : 'none';
+    if (pq) pq.style.display = activeTab === 'quick' ? 'flex' : 'none';
+    if (activeTab === 'usage') {
+      renderUsageNotebook();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(autoResizeAllNotes);
+    } else if (activeTab === 'typos') {
+      renderTypoBoard();
+    } else if (activeTab === 'quick') {
+      quickSessionOrder = [];
+      quickIdx = 0;
+      quickRevealed = false;
+      renderQuickReview();
+    }
   }
 
   /* -------------------------------------------------------------------
-     Compact KPI Summary Strip & Foldable Weakness Chart
+     Render Compact Stats Strip, Mastery Bar & Red Dots
      ------------------------------------------------------------------- */
   function renderSummary() {
     const bridge = B();
     if (!bridge) return;
     const state = bridge.getState();
-    ensureUiState(state);
-
+    ensureReadBaseline(state);
+    const now = Date.now();
     const usages = (state.usages || []).map(normalizeUsageItem);
     const typos = Object.values(state.typos || {}).map(normalizeTypoItem);
+
+    const dueCount = usages.filter(u => isUsageDue(u, now)).length;
+    const hardCount = usages.filter(u => u.srs === 'hard').length;
+    const midCount = usages.filter(u => u.srs === 'mid').length;
+    const doneCount = usages.filter(u => u.srs === 'done').length;
+    const activeTypoCount = typos.filter(t => t.status !== 'cleared').length;
     const totalU = usages.length;
-    const dueU = usages.filter(isUsageDue).length;
-    const hardU = usages.filter(u => u.srs === 'hard').length;
-    const midU = usages.filter(u => u.srs === 'mid').length;
-    const doneU = usages.filter(u => u.srs === 'done').length;
-    const activeTypos = typos.filter(t => t.status !== 'cleared').length;
-    const masteredPct = totalU ? Math.round((doneU / totalU) * 100) : 0;
+    const masteryPct = totalU ? Math.round((doneCount / totalU) * 100) : 0;
 
-    const kpiGrid = document.getElementById('eb-kpi-grid');
-    if (kpiGrid) {
-      kpiGrid.innerHTML = `
-        <button type="button" class="eb-kpi-pill kpi-due ${usageSrsFilter === 'due' && activeTab === 'usage' ? 'is-active' : ''}" data-kpi="due">
-          <span class="eb-kpi-label">到期</span><strong class="eb-kpi-num">${dueU}</strong>
-        </button>
-        <button type="button" class="eb-kpi-pill kpi-active ${usageSrsFilter === 'hard' && activeTab === 'usage' ? 'is-active' : ''}" data-kpi="hard">
-          <span class="eb-kpi-label">還不熟</span><strong class="eb-kpi-num">${hardU}</strong>
-        </button>
-        <button type="button" class="eb-kpi-pill kpi-typo ${activeTab === 'typos' ? 'is-active' : ''}" data-kpi="typos">
-          <span class="eb-kpi-label">拼字</span><strong class="eb-kpi-num">${activeTypos}</strong>
-        </button>
-        <button type="button" class="eb-kpi-pill kpi-done ${activeTab === 'quick' ? 'is-active' : ''}" data-kpi="quick">
-          <span class="eb-kpi-label">精通</span><strong class="eb-kpi-num">${masteredPct}%</strong>
-        </button>`;
-      kpiGrid.querySelectorAll('[data-kpi]').forEach(btn => {
+    const unread = syncNavRedDot(state);
+    const chipDotNew = document.getElementById('eb-chip-dot-new');
+    if (chipDotNew) chipDotNew.style.display = unread.usage > 0 ? 'inline-block' : 'none';
+
+    const quickCount = getQuickReviewGroups(state, { now }).length;
+    const qCntEl = document.getElementById('eb-tab-cnt-quick');
+    if (qCntEl) qCntEl.textContent = String(quickCount);
+
+    const strip = document.getElementById('eb-compact-stats');
+    if (strip) {
+      strip.innerHTML = `
+        <button type="button" class="eb-stat-pill is-due ${activeTab === 'usage' && usageSrsFilter === 'due' ? 'is-active' : ''}" data-eb-kpi="due">到期 <b>${dueCount}</b></button>
+        <button type="button" class="eb-stat-pill is-hard ${activeTab === 'usage' && usageSrsFilter === 'hard' ? 'is-active' : ''}" data-eb-kpi="hard">還不熟 <b>${hardCount}</b></button>
+        <button type="button" class="eb-stat-pill is-typo ${activeTab === 'typos' ? 'is-active' : ''}" data-eb-kpi="typos">拼字 <b>${activeTypoCount}</b></button>
+        <button type="button" class="eb-stat-pill is-done ${activeTab === 'usage' && usageSrsFilter === 'done' ? 'is-active' : ''}" data-eb-kpi="done">熟練 <b>${masteryPct}%</b></button>`;
+
+      strip.querySelectorAll('[data-eb-kpi]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const act = btn.dataset.kpi;
-          sessionKeepIds.clear();
-          sessionKeepSentKeys.clear();
-          if (act === 'typos') { switchErrTab('typos'); renderTypoBoard(); }
-          else if (act === 'quick') { switchErrTab('quick'); }
-          else {
+          const mode = btn.dataset.ebKpi;
+          if (mode === 'typos') {
+            switchErrTab('typos');
+          } else {
+            usageSrsFilter = (activeTab === 'usage' && usageSrsFilter === mode) ? 'all' : mode;
+            clearStabilityLocks();
             switchErrTab('usage');
-            usageSrsFilter = (usageSrsFilter === act) ? 'all' : act;
             syncSrsChipUI();
-            renderUsageNotebook();
           }
-        });
-      });
-    }
-
-    const masteryWrap = document.getElementById('eb-mastery-wrap');
-    if (masteryWrap) {
-      if (!totalU) {
-        masteryWrap.innerHTML = '';
-      } else {
-        const hp = (hardU / totalU) * 100;
-        const mp = (midU / totalU) * 100;
-        const dp = (doneU / totalU) * 100;
-        masteryWrap.innerHTML = `
-          <div class="eb-mastery-bar" title="還不熟 ${hardU}｜有點印象 ${midU}｜已精通 ${doneU}">
-            <div class="eb-mastery-seg seg-hard" style="width:${hp.toFixed(1)}%"></div>
-            <div class="eb-mastery-seg seg-mid" style="width:${mp.toFixed(1)}%"></div>
-            <div class="eb-mastery-seg seg-done" style="width:${dp.toFixed(1)}%"></div>
-          </div>
-          <div class="eb-mastery-legend">
-            <span class="eb-legend-items">
-              <span><i class="eb-dot hard"></i>還不熟 ${hardU}</span>
-              <span><i class="eb-dot mid"></i>印象 ${midU}</span>
-              <span><i class="eb-dot done"></i>精通 ${doneU}</span>
-            </span>
-            <span class="eb-mono-cnt">共 ${totalU} 筆</span>
-          </div>`;
-      }
-    }
-
-    const dueBanner = document.getElementById('eb-due-banner');
-    if (dueBanner) {
-      if (dueU > 0) {
-        dueBanner.className = 'eb-due-banner';
-        dueBanner.innerHTML = `
-          <span class="eb-due-inline">今日到期複習 <strong>${dueU}</strong> 筆${hardU ? `（含還不熟 ${hardU}）` : ''}</span>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-eb-only-due" style="min-height:26px; padding:2px 10px; font-size:0.76rem;">篩選到期</button>`;
-        dueBanner.querySelector('#btn-eb-only-due').addEventListener('click', () => {
-          sessionKeepIds.clear();
-          sessionKeepSentKeys.clear();
-          switchErrTab('usage');
-          usageSrsFilter = 'due';
-          syncSrsChipUI();
-          renderUsageNotebook();
-        });
-      } else {
-        dueBanner.className = 'eb-due-banner all-clear';
-        dueBanner.innerHTML = `<span class="eb-due-inline">${totalU ? '今日到期複習已清空，可前往「快速複習」保溫！' : '尚無錯題紀錄，完成批改後會自動彙整至此。'}</span>`;
-      }
-    }
-
-    // Zero-usage newly graded sentences banner
-    const stats = syncAllUnreadDots(state);
-    const zeroBanner = document.getElementById('eb-zero-banner');
-    if (zeroBanner && stats) {
-      if (stats.zeroLogs.length > 0) {
-        const preview = stats.zeroLogs.slice(0, 2).map(z => esc(z.zh.length > 20 ? z.zh.slice(0, 20) + '…' : z.zh)).join('、');
-        const extra = stats.zeroLogs.length > 2 ? ` 等 ${stats.zeroLogs.length} 句` : '';
-        zeroBanner.style.display = 'flex';
-        zeroBanner.innerHTML = `
-          <span class="eb-zero-text"><span class="eb-unread-dot"></span>新批改有 <strong>${stats.zeroLogs.length}</strong> 句無用法錯題：${preview}${extra}</span>
-          <button type="button" class="btn btn-sm" id="btn-eb-zero-ok" style="min-height:24px; padding:2px 8px; font-size:0.74rem;">已看過</button>`;
-        zeroBanner.querySelector('#btn-eb-zero-ok').addEventListener('click', () => {
-          const prevDismiss = ui.zeroUsageDismissedAt;
-          ui.zeroUsageDismissedAt = Date.now();
-          saveUiState();
-          showUndo('已關閉無用法錯題提醒', () => { ui.zeroUsageDismissedAt = prevDismiss; saveUiState(); });
           renderSummary();
         });
-      } else {
-        zeroBanner.style.display = 'none';
-      }
-    }
-  }
-
-  function populateUnitFilter(usages) {
-    const unitSel = document.getElementById('eb-unit-filter');
-    if (!unitSel) return;
-    const units = Array.from(new Set(usages.map(u => u.unit || '綜合練習'))).sort();
-    const cur = usageUnitFilter;
-    unitSel.innerHTML = '<option value="ALL">全部單元</option>' +
-      units.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
-    unitSel.value = (cur !== 'ALL' && units.includes(cur)) ? cur : 'ALL';
-    if (unitSel.value !== cur) usageUnitFilter = 'ALL';
-  }
-
-  function renderWeakChart(usages) {
-    const chartEl = document.getElementById('usage-weak-chart');
-    const clearBtn = document.getElementById('btn-eb-clear-cat');
-    const hintEl = document.getElementById('eb-chart-summary-hint');
-    if (!chartEl) return;
-
-    const total = usages.length;
-    const map = {};
-    usages.forEach(u => {
-      const cat = u.category || '其他';
-      if (!map[cat]) map[cat] = { cat, count: 0, due: 0, deduct: 0 };
-      map[cat].count += (Number(u.count) || 1);
-      if (isUsageDue(u)) map[cat].due += 1;
-      map[cat].deduct += (Number(u.deduct) || 0);
-    });
-    const entries = Object.values(map).sort((a, b) => b.count - a.count);
-    const totalOcc = entries.reduce((s, x) => s + x.count, 0) || 1;
-
-    if (hintEl) {
-      if (!entries.length) {
-        hintEl.textContent = '尚無統計資料';
-      } else {
-        const top = entries.slice(0, 2).map(e => `${e.cat} ${Math.round((e.count / totalOcc) * 100)}%`).join(' · ');
-        hintEl.textContent = usageCatFilter !== 'ALL' ? `已選：${usageCatFilter}` : `Top：${top}`;
-      }
-    }
-    if (clearBtn) clearBtn.style.display = usageCatFilter !== 'ALL' ? 'inline-flex' : 'none';
-
-    if (!entries.length) {
-      chartEl.innerHTML = '<div class="muted" style="font-size:0.8rem;">尚無錯題統計資料。</div>';
-      return;
-    }
-    const maxCount = Math.max(1, entries[0].count);
-    chartEl.innerHTML = entries.slice(0, 8).map(e => {
-      const pct = Math.max(6, Math.round((e.count / maxCount) * 100));
-      const share = Math.round((e.count / totalOcc) * 100);
-      const active = usageCatFilter === e.cat;
-      return `
-        <button type="button" class="weak-row ${active ? 'is-active' : ''}" data-cat="${esc(e.cat)}">
-          <span class="weak-lbl">${esc(e.cat)}</span>
-          <span class="weak-bar-bg"><span class="weak-bar-fill" style="width:${pct}%"></span></span>
-          <span class="weak-val">${e.count} <small style="opacity:.7">(${share}%)</small></span>
-        </button>`;
-    }).join('');
-
-    chartEl.querySelectorAll('.weak-row').forEach(row => {
-      row.addEventListener('click', () => {
-        const c = row.dataset.cat;
-        usageCatFilter = (usageCatFilter === c) ? 'ALL' : c;
-        sessionKeepIds.clear();
-        sessionKeepSentKeys.clear();
-        renderUsageNotebook();
-      });
-    });
-  }
-
-  /* -------------------------------------------------------------------
-     Filtering & Sorting Usage Notebook
-     ------------------------------------------------------------------- */
-  function getFilteredUsages(allUsages, state) {
-    const searchEl = document.getElementById('usage-search');
-    const clearBtn = document.getElementById('btn-eb-search-clear');
-    const kw = searchEl ? searchEl.value.trim().toLowerCase() : '';
-    if (clearBtn) clearBtn.classList.toggle('show', kw.length > 0);
-
-    // Pre-compute sentence unread & star sets for fast group-aware filtering
-    const unreadSentKeys = new Set();
-    const starredSentKeys = new Set();
-    if (usageSrsFilter === 'new' || usageSrsFilter === 'star') {
-      const fullGroups = buildSentenceGroups(allUsages, state, 'recent');
-      fullGroups.forEach(g => {
-        if (isSentUnread(g)) unreadSentKeys.add(g.key);
-        if (g.hasStar) starredSentKeys.add(g.key);
       });
     }
 
-    const filtered = allUsages.filter(u => {
-      // Keep items explicitly rated during this filter session so cards do NOT vanish!
-      if (sessionKeepIds.has(u.id)) return true;
-
-      if (usageCatFilter !== 'ALL' && u.category !== usageCatFilter) return false;
-      if (usageSevFilter !== 'all' && u.severity !== usageSevFilter) return false;
-      if (usageUnitFilter !== 'ALL' && (u.unit || '綜合練習') !== usageUnitFilter) return false;
-
-      const sk = normZhKey(u.zh) || `__id_${u.id}`;
-      if (usageSrsFilter === 'new' && !unreadSentKeys.has(sk)) return false;
-      if (usageSrsFilter === 'star' && !(isUsageStarred(u.id) || starredSentKeys.has(sk))) return false;
-      if (usageSrsFilter === 'due' && !isUsageDue(u)) return false;
-      if (['hard', 'mid', 'done'].includes(usageSrsFilter) && u.srs !== usageSrsFilter) return false;
-
-      if (kw) {
-        const hay = `${u.category} ${u.unit} ${u.wrongPhrase} ${u.rightPhrase} ${u.zh} ${u.note} ${u.rule} ${u.originalAnswer}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-      return true;
-    });
-
-    const sortBy = document.getElementById('usage-sort-by')?.value || 'recent';
-    const srsOrder = { hard: 1, mid: 2, done: 3 };
-    filtered.sort((a, b) => {
-      if (sortBy === 'star') {
-        const sa = isUsageStarred(a.id) ? 0 : 1;
-        const sb = isUsageStarred(b.id) ? 0 : 1;
-        if (sa !== sb) return sa - sb;
-      } else if (sortBy === 'due') {
-        const ad = isUsageDue(a) ? 0 : 1;
-        const bd = isUsageDue(b) ? 0 : 1;
-        if (ad !== bd) return ad - bd;
-        return ((a.nextReviewAt || 0) - (b.nextReviewAt || 0)) || ((b.deduct || 0) - (a.deduct || 0));
-      } else if (sortBy === 'severity') {
-        const diff = (SEVERITY_META[b.severity]?.rank || 1) - (SEVERITY_META[a.severity]?.rank || 1);
-        if (diff !== 0) return diff;
-        return ((b.deduct || 0) - (a.deduct || 0)) || ((b.count || 0) - (a.count || 0));
-      } else if (sortBy === 'count') {
-        if ((b.count || 0) !== (a.count || 0)) return (b.count || 0) - (a.count || 0);
-      } else if (sortBy === 'srs') {
-        const diff = (srsOrder[a.srs] || 2) - (srsOrder[b.srs] || 2);
-        if (diff !== 0) return diff;
-      }
-      return ((b.updatedAt || 0) - (a.updatedAt || 0));
-    });
-    return filtered;
-  }
-
-  /* -------------------------------------------------------------------
-     HTML Builders: Compact & Edit Modes + Sentence Cards
-     ------------------------------------------------------------------- */
-  function buildUsageItemHtml(it, mask, numPrefix = null, compact = true) {
-    const sm = SRS_META[it.srs] || SRS_META.mid;
-    const sev = SEVERITY_META[it.severity] || SEVERITY_META.low;
-    const dueInfo = formatDueBadge(it);
-    const starred = isUsageStarred(it.id);
-    const isKept = sessionKeepIds.has(it.id);
-    const isNoteOpen = expandedNoteIds.has(it.id);
-    const maskedClass = (mask && !manualRevealAll) ? 'is-masked' : '';
-    const nextDoneDays = (it.reviewCount || 0) === 0 ? 7 : (it.reviewCount || 0) === 1 ? 14 : 30;
-    const numHtml = numPrefix ? `<span class="eb-err-num">${numPrefix}</span>` : '';
-
-    if (compact) {
-      return `
-        <div class="err-card eb-item-compact ${isKept ? 'is-session-kept' : ''}" data-uid="${it.id}">
-          <div class="eb-cmp-main">
-            <div class="eb-cmp-left">
-              ${numHtml}
-              <span class="eb-cmp-cat">${esc(it.category || '未分類')}</span>
-              ${it.severity === 'high' ? `<span class="eb-sev-dot ${sev.cls}" title="高風險"></span>` : ''}
-              ${it.count > 1 ? `<span class="eb-cmp-cnt">×${it.count}</span>` : ''}
-              ${isKept ? `<span class="eb-kept-pill">本次已標記</span>` : ''}
-            </div>
-            <div class="eb-cmp-actions">
-              <button type="button" class="eb-star-btn ${starred ? 'is-starred' : ''}" data-u-star="${it.id}" title="標記星號（獨立於熟練度）" aria-label="標記星號">${starred ? '★' : '☆'}</button>
-              ${it.rightPhrase ? `<button type="button" class="speaker-btn eb-spk-sm" data-speak="${esc(it.rightPhrase)}" title="朗讀正確寫法" aria-label="朗讀">${speakerIcon()}</button>` : ''}
-              ${it.note ? `<button type="button" class="eb-note-dot-btn ${isNoteOpen ? 'is-open' : ''}" data-toggle-note="${it.id}" title="檢視備註">註</button>` : ''}
-              <span class="eb-srs-mini">
-                <button type="button" class="eb-srs-m ${it.srs === 'hard' ? 'act-hard' : ''}" data-srs="hard" data-uid="${it.id}" title="還不熟（1天後）">難</button>
-                <button type="button" class="eb-srs-m ${it.srs === 'mid' ? 'act-mid' : ''}" data-srs="mid" data-uid="${it.id}" title="有點印象（3天後）">印</button>
-                <button type="button" class="eb-srs-m ${it.srs === 'done' ? 'act-done' : ''}" data-srs="done" data-uid="${it.id}" title="已精通（${nextDoneDays}天後）">精</button>
-              </span>
-            </div>
-          </div>
-          <div class="eb-cmp-diff">
-            ${it.wrongPhrase ? `<span class="err-wrong">${esc(it.wrongPhrase)}</span>` : '<span class="muted" style="font-size:0.78rem;">（漏譯／補充）</span>'}
-            <span class="err-arrow">→</span>
-            <span class="err-right ${maskedClass}" data-reveal>${esc(it.rightPhrase || '（未填）')}</span>
-          </div>
-          ${(it.note && isNoteOpen) ? `<div class="eb-cmp-note">${esc(it.note)}</div>` : ''}
+    const mastery = document.getElementById('eb-mastery-wrap');
+    if (mastery) {
+      const hPct = totalU ? (hardCount / totalU) * 100 : 0;
+      const mPct = totalU ? (midCount / totalU) * 100 : 0;
+      const dPct = totalU ? (doneCount / totalU) * 100 : 0;
+      mastery.innerHTML = `
+        <div class="eb-mastery-bar" title="還不熟 ${hardCount} / 有點印象 ${midCount} / 已精通 ${doneCount}">
+          <div class="eb-mastery-seg seg-hard" style="width:${hPct.toFixed(1)}%"></div>
+          <div class="eb-mastery-seg seg-mid" style="width:${mPct.toFixed(1)}%"></div>
+          <div class="eb-mastery-seg seg-done" style="width:${dPct.toFixed(1)}%"></div>
         </div>`;
     }
 
-    // Full Edit Mode Card (all v4 controls + star button + kept badge)
-    return `
-      <div class="err-card eb-item-edit ${isKept ? 'is-session-kept' : ''}" data-uid="${it.id}">
-        <div class="eb-card-top">
-          <div class="eb-card-badges">
-            ${numHtml}
-            <span class="badge badge-grammar">${esc(it.category || '未分類')}</span>
-            <span class="eb-sev-badge ${sev.cls}">${sev.label}</span>
-            ${it.deduct ? `<span class="badge badge-l3">-${it.deduct}</span>` : ''}
-            <span class="badge ${sm.cls}">錯 ×${it.count}</span>
-            <span class="eb-due-badge ${dueInfo.cls}">${dueInfo.text}</span>
-            ${isKept ? `<span class="eb-kept-pill">本次已標記</span>` : ''}
+    // Zero-usage-error newly graded banner inside #panel-usage
+    const zBanner = document.getElementById('eb-zero-new-banner');
+    if (zBanner) {
+      if (unread.zeroErr > 0) {
+        zBanner.style.display = 'flex';
+        const preview = unread.zeroLogs.slice(0, 2).map(x => esc(x.zh)).join('；');
+        const more = unread.zeroLogs.length > 2 ? ` 等 ${unread.zeroLogs.length} 句` : '';
+        zBanner.innerHTML = `
+          <div class="eb-zero-new-info">
+            <span class="eb-new-dot"></span>
+            <span>新批改無用法錯題：<strong>${preview}</strong>${more}</span>
           </div>
-          <div class="eb-card-btns">
-            <button type="button" class="eb-star-btn ${starred ? 'is-starred' : ''}" data-u-star="${it.id}" title="標記星號（獨立於熟練度）" aria-label="標記星號">${starred ? '★' : '☆'}</button>
-            <button type="button" class="eb-icon-btn eb-btn-plus" data-plus-u="${it.id}" title="錯次 +1">+1</button>
-            <button type="button" class="eb-icon-btn" data-edit-u="${it.id}" title="編輯錯題">編</button>
-            <button type="button" class="eb-icon-btn eb-btn-del" data-del-u="${it.id}" title="刪除錯題">刪</button>
-          </div>
-        </div>
-        ${it.unit ? `<div class="eb-meta-line">單元：${esc(it.unit)}</div>` : ''}
-        ${(!numPrefix && it.zh) ? `<div class="err-zh">${esc(it.zh)}</div>` : ''}
-        <div class="err-diff-row">
-          ${it.wrongPhrase ? `<span class="err-wrong">${esc(it.wrongPhrase)}</span>` : '<span class="muted" style="font-size:0.8rem;">（漏譯／整體修正）</span>'}
-          <span class="err-arrow">→</span>
-          <span class="err-right ${maskedClass}" data-reveal>
-            ${esc(it.rightPhrase || '（未填正解）')}
-            ${it.rightPhrase ? `<button type="button" class="speaker-btn" data-speak="${esc(it.rightPhrase)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>` : ''}
-          </span>
-        </div>
-        <div class="eb-note-wrap">
-          <textarea class="eb-note-input" data-note-u="${it.id}" rows="1" placeholder="補記個人筆記／文法盲點（自動儲存）...">${esc(it.note || '')}</textarea>
-        </div>
-        <div class="eb-srs-row">
-          <div class="eb-srs-btns">
-            <button type="button" class="eb-srs-btn ${it.srs === 'hard' ? 'active-hard' : ''}" data-srs="hard" data-uid="${it.id}">還不熟 <small>(1天)</small></button>
-            <button type="button" class="eb-srs-btn ${it.srs === 'mid' ? 'active-mid' : ''}" data-srs="mid" data-uid="${it.id}">有點印象 <small>(3天)</small></button>
-            <button type="button" class="eb-srs-btn ${it.srs === 'done' ? 'active-done' : ''}" data-srs="done" data-uid="${it.id}">已精通 <small>(${nextDoneDays}天)</small></button>
-          </div>
-          <span class="eb-srs-meta">${it.lastReviewedAt ? `上次複習 ${formatShortDate(it.lastReviewedAt)}` : '尚未複習'}</span>
-        </div>
-      </div>`;
-  }
-
-  function buildTypoChipHtml(t, numPrefix = null) {
-    const isCleared = t.status === 'cleared';
-    const streak = Math.min(2, Number(t.correctStreak) || 0);
-    const starred = t.key ? isTypoStarred(t.key) : false;
-    const diffBadge = renderDiffBadgeHtml(t.correct, t.key || '', !!t.existsInBoard);
-    const numHtml = numPrefix ? `<span class="eb-err-num is-typo">${numPrefix}</span>` : '';
-    const checkBtn = t.existsInBoard
-      ? `<button type="button" class="eb-chip-check ${isCleared ? 'is-cleared' : ''}" data-chip-check="${esc(t.key)}" title="${isCleared ? '已解除（點此放回危險區）' : `拼字練習記對一次（目前 ${streak}/2，滿 2 次解除）`}">${isCleared ? '✓' : `${streak}/2 ✓`}</button>`
-      : '';
-    return `
-      <div class="eb-typo-chip ${isCleared ? 'is-cleared' : ''}">
-        ${numHtml}
-        ${diffBadge}
-        ${t.wrong ? `<s class="eb-tc-wrong">${esc(t.wrong)}</s><span class="err-arrow">→</span>` : ''}
-        <strong class="eb-tc-right">${esc(t.correct || '')}</strong>
-        ${t.correct ? `<button type="button" class="speaker-btn eb-spk-sm" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>` : ''}
-        ${t.key ? `<button type="button" class="eb-star-btn eb-star-sm ${starred ? 'is-starred' : ''}" data-t-star="${esc(t.key)}" title="標記星號">${starred ? '★' : '☆'}</button>` : ''}
-        ${checkBtn}
-      </div>`;
-  }
-
-  function buildVersionTabsHtml(g, ver, mask) {
-    const log = g.logs[0];
-    if (!log) return '';
-    const hasCorr = !!log.corrected;
-    const hasPol = !!log.polished;
-    const hasRef = !!log.refAnswer;
-    if (!hasCorr && !hasPol && !hasRef) return '';
-    const activeVer = (ver === 'corrected' && hasCorr) || (ver === 'polished' && hasPol) || (ver === 'ref' && hasRef)
-      ? ver
-      : (hasCorr ? 'corrected' : hasPol ? 'polished' : 'ref');
-    const txt = activeVer === 'corrected' ? log.corrected : activeVer === 'polished' ? log.polished : log.refAnswer;
-    const lbl = activeVer === 'corrected' ? '修正版' : activeVer === 'polished' ? '進階佳句' : '參考答案';
-    const maskedClass = (mask && !manualRevealAll) ? 'is-masked' : '';
-    return `
-      <div class="eb-ver-box">
-        <div class="eb-ver-tabs">
-          ${hasCorr ? `<button type="button" class="eb-ver-tab ${activeVer === 'corrected' ? 'active' : ''}" data-ver="corrected" data-skey="${esc(g.key)}">修正版</button>` : ''}
-          ${hasPol ? `<button type="button" class="eb-ver-tab ${activeVer === 'polished' ? 'active' : ''}" data-ver="polished" data-skey="${esc(g.key)}">進階佳句</button>` : ''}
-          ${hasRef ? `<button type="button" class="eb-ver-tab ${activeVer === 'ref' ? 'active' : ''}" data-ver="ref" data-skey="${esc(g.key)}">參考答案</button>` : ''}
-        </div>
-        <div class="eb-ver-content ${maskedClass}" data-reveal>
-          <span class="eb-ver-lbl">${lbl}</span>
-          <span class="eb-ver-en">${esc(txt)}</span>
-          <button type="button" class="speaker-btn eb-spk-sm" data-speak="${esc(txt)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
-        </div>
-      </div>`;
-  }
-
-  function buildSentenceCardHtml(g, mask, compact) {
-    const isOpen = sentenceOpenState.has(g.key) ? sentenceOpenState.get(g.key) : true;
-    const activeVer = sentenceActiveVer.get(g.key) || 'corrected';
-    const starred = isSentStarred(g.key);
-    const unread = isSentUnread(g);
-    const score = g.logs[0]?.score;
-    const totalErrs = g.orderedErrors.length;
-    const ranges = g.orderedErrors.map(e => e.range).filter(Boolean);
-    const origHtml = g.originalText
-      ? highlightMultiHtml(g.originalText, ranges)
-      : '<span class="muted">（無原始作答文字紀錄）</span>';
-
-    const mixedHtml = g.orderedErrors.map(e => {
-      if (e.kind === 'usage') {
-        return buildUsageItemHtml(e.item, mask, e.num, compact);
+          <button type="button" class="eb-link-btn" id="btn-eb-zero-read">標為已讀</button>`;
+        zBanner.querySelector('#btn-eb-zero-read').addEventListener('click', () => {
+          const prevMap = { ...ui.readSentenceMap };
+          unread.zeroLogs.forEach(x => { ui.readSentenceMap[x.key] = x.importedAt; });
+          saveUiState();
+          renderSummary();
+          showUndoBar(`已將 ${unread.zeroLogs.length} 句過關批改標為已讀`, () => {
+            ui.readSentenceMap = prevMap;
+            saveUiState();
+            renderSummary();
+          });
+        });
+      } else {
+        zBanner.style.display = 'none';
       }
-      return buildTypoChipHtml(e.item, e.num);
-    }).join('');
-
-    const historyHtml = (!compact && g.logs.length > 0) ? `
-      <details class="eb-sent-hist">
-        <summary>歷次批改與得分（${g.logs.length} 次）</summary>
-        <div class="eb-hist-list">
-          ${g.logs.map(l => `
-            <div class="eb-hist-row">
-              <span class="eb-hist-date">${formatShortDate(l.importedAt)}</span>
-              <span class="badge ${Number(l.score) >= 3 ? 'badge-l1' : Number(l.score) >= 2 ? 'badge-l2' : 'badge-l3'}">${l.score ?? '-'} 分</span>
-              <span class="eb-hist-ans">${esc(l.userAnswer || '')}</span>
-            </div>`).join('')}
-        </div>
-      </details>` : '';
-
-    return `
-      <details class="eb-sent-card ${unread ? 'is-unread' : ''} ${compact ? 'is-compact' : 'is-edit'}" data-sent-key="${esc(g.key)}" ${isOpen ? 'open' : ''}>
-        <summary class="eb-sent-summary">
-          <div class="eb-sent-head">
-            <div class="eb-sent-head-left">
-              ${unread ? `<span class="eb-unread-dot" title="新批改未讀"></span>` : ''}
-              <button type="button" class="eb-star-btn ${starred ? 'is-starred' : ''}" data-s-star="${esc(g.key)}" title="整句標記星號（獨立於熟練度）" aria-label="整句標記星號">${starred ? '★' : '☆'}</button>
-              ${g.diff ? `<span class="badge badge-l${g.diff}">L${g.diff}</span>` : ''}
-              ${score !== undefined && score !== null ? `<span class="badge ${Number(score) >= 3 ? 'badge-l1' : Number(score) >= 2 ? 'badge-l2' : 'badge-l3'}">${score}分</span>` : ''}
-              <span class="eb-sent-cnt">${totalErrs}錯</span>
-              ${g.dueCount > 0 ? `<span class="eb-due-pill">到期 ${g.dueCount}</span>` : ''}
-              ${!compact && g.unit ? `<span class="eb-unit-pill">${esc(g.unit)}</span>` : ''}
-            </div>
-            <div class="eb-sent-head-right">
-              ${unread ? `<button type="button" class="eb-mini-act" data-s-read="${esc(g.key)}" title="標為已讀">已讀</button>` : ''}
-              <button type="button" class="eb-mini-act eb-mini-practice" data-s-practice="${esc(g.zh)}" title="前往重練此句">重練</button>
-              <span class="eb-fold-chev" aria-hidden="true">▾</span>
-            </div>
-          </div>
-          <div class="eb-sent-zh">${esc(g.zh)}</div>
-        </summary>
-        <div class="eb-sent-body">
-          <div class="eb-sent-orig">${origHtml}</div>
-          ${buildVersionTabsHtml(g, activeVer, mask)}
-          <div class="eb-sent-errs ${compact ? 'is-compact' : ''}">
-            ${mixedHtml}
-          </div>
-          ${historyHtml}
-        </div>
-      </details>`;
+    }
   }
 
   /* -------------------------------------------------------------------
-     Main Usage Notebook Render + Event Binding (Anchor-Safe!)
+     Render Usage / Grammar Error Notebook
      ------------------------------------------------------------------- */
-  function autoResizeAllNotes() {
-    document.querySelectorAll('.eb-note-input').forEach(ta => {
-      ta.style.height = 'auto';
-      ta.style.height = Math.max(34, ta.scrollHeight) + 'px';
-    });
+  function renderStarBtn(kind, key, starred, extraCls = '') {
+    const label = starred ? '取消星號' : '加入星號';
+    return `<button type="button" class="eb-star-btn ${starred ? 'is-starred' : ''} ${extraCls}" data-star-kind="${kind}" data-star-key="${esc(key)}" title="${label}" aria-label="${label}">${starred ? '★' : '☆'}</button>`;
   }
 
-  function renderUsageNotebook(anchor = null) {
+  function renderTypoChipHtml(t, num, matched, userAnswer, opts = {}) {
+    const diff = resolveTypoDifficulty(t.key, t.correct);
+    const dm = TYPO_DIFF_META[diff.level] || TYPO_DIFF_META.mid;
+    const tStar = isTypoStarred(t.key);
+    const wrongTrim = String(t.wrong || '').trim();
+    const unMatchedTip = (!opts.hideUnmatched && userAnswer && wrongTrim && wrongTrim !== '(手動)' && !matched)
+      ? '<span class="eb-unmatched-tip">（原句未直接比對到此片段）</span>' : '';
+    const isCleared = t.status === 'cleared';
+    const streak = Math.min(2, Number(t.correctStreak) || 0);
+    return `
+      <div class="eb-typo-row" style="align-items:center;">
+        <div class="eb-typo-chip ${isCleared ? 'is-cleared' : ''}">
+          ${num != null ? `<span class="eb-num-dot is-typo">${num}</span>` : ''}
+          ${renderStarBtn('typo', t.key, tStar, 'is-mini')}
+          <button type="button" class="eb-diff-mini is-${diff.level}" data-typo-diff="${esc(t.key)}" data-typo-word="${esc(t.correct)}" title="拼字難度：${dm.label}${diff.manual ? '（手動）' : '（自動）'}，點擊切換">${dm.short}</button>
+          ${t.wrong ? `<s class="eb-typo-wrong">${esc(t.wrong)}</s> →` : ''}
+          <strong>${esc(t.correct)}</strong>
+          ${t.meaning ? `<span class="muted">${esc(t.meaning)}</span>` : ''}
+          <button type="button" class="speaker-btn" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+          <button type="button" class="eb-typo-check ${isCleared ? 'is-cleared' : ''}" data-typo-ok="${esc(t.key)}" data-typo-word="${esc(t.correct)}" title="${isCleared ? '已解除地雷（點擊放回危險區）' : `拼對一次（連對 ${streak}/2 解除）`}">${isCleared ? '已解' : `✓${streak ? streak : ''}`}</button>
+        </div>
+        ${unMatchedTip}
+      </div>`;
+  }
+
+  function renderUsageNotebook() {
     ensureEnhancedDOM();
     const bridge = B();
     if (!bridge) return;
     const state = bridge.getState();
-    ensureUiState(state);
+    ensureReadBaseline(state);
+    const now = Date.now();
+    const isCompact = ui.viewMode === 'compact';
 
-    const compact = ui.viewMode === 'compact';
-    syncModeAndFilterButtons();
+    state.usages.forEach(normalizeUsageItem);
+    syncUnitOptions();
+    syncSrsChipUI();
+    syncViewModeBtn();
+    syncAdvBtn();
 
-    const listEl = document.getElementById('usage-list');
-    const metaEl = document.getElementById('eb-result-meta');
-    if (!listEl) return;
-
-    const allUsages = (state.usages || []).map(normalizeUsageItem);
-    populateUnitFilter(allUsages);
-    renderWeakChart(allUsages);
-
-    const maskChk = document.getElementById('chk-mask-answers');
-    if (maskChk) maskChk.checked = !!state.settings?.maskUsageAnswers;
-    const mask = !!state.settings?.maskUsageAnswers;
-
-    const stats = syncAllUnreadDots(state);
-    // Update 新批改 chip badge count
-    const newChip = document.querySelector('#usage-srs-filter .chip[data-usrs="new"]');
-    if (newChip) {
-      newChip.textContent = stats && stats.unreadSents > 0 ? `新批改 (${stats.unreadSents})` : '新批改';
+    // Weakness distribution bar chart (collapsible)
+    const counts = {};
+    state.usages.forEach(u => {
+      const cat = u.category || '其他';
+      counts[cat] = (counts[cat] || 0) + (u.count || 1);
+    });
+    const total = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
+    const sortedCats = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const topHint = document.getElementById('eb-chart-top-hint');
+    if (topHint) {
+      if (sortedCats.length) {
+        const top2 = sortedCats.slice(0, 2).map(([c, v]) => `${c} ${Math.round((v / total) * 100)}%`).join(' · ');
+        topHint.textContent = usageCatFilter !== 'ALL' ? `已篩選：${usageCatFilter}` : `Top：${top2}`;
+      } else {
+        topHint.textContent = '尚無資料';
+      }
     }
 
-    const filtered = getFilteredUsages(allUsages, state);
-    const groupBy = document.getElementById('usage-group-by')?.value || 'sentence';
-    const sortBy = document.getElementById('usage-sort-by')?.value || 'recent';
-
-    const sentGroups = groupBy === 'sentence' ? buildSentenceGroups(filtered, state, sortBy) : [];
-
-    // Result meta strip (count + Apply Filter if kept items + Mark Page Read + Expand/Collapse + Reset)
-    if (metaEl) {
-      const hasAnyFilter = usageCatFilter !== 'ALL' || usageSrsFilter !== 'all' || usageSevFilter !== 'all' || usageUnitFilter !== 'ALL' || (document.getElementById('usage-search')?.value.trim());
-      const countText = groupBy === 'sentence'
-        ? `顯示 <strong>${sentGroups.length}</strong> 句 / ${filtered.length} 筆（共 ${allUsages.length}）`
-        : `顯示 <strong>${filtered.length}</strong> / ${allUsages.length} 筆`;
-      const keepBtn = sessionKeepIds.size > 0
-        ? `<button type="button" class="eb-meta-link is-warn" id="btn-eb-reapply">套用篩選 (${sessionKeepIds.size})</button>` : '';
-      const readBtn = (stats && stats.unreadUsageTotal > 0)
-        ? `<button type="button" class="eb-meta-link is-dot" id="btn-eb-mark-usage-read">標記本頁已讀 (${stats.unreadUsageTotal})</button>` : '';
-      const foldBtns = groupBy === 'sentence' && sentGroups.length > 0
-        ? `<button type="button" class="eb-meta-link" id="btn-eb-expand-all">全展</button>
-           <button type="button" class="eb-meta-link" id="btn-eb-collapse-all">全收</button>` : '';
-      const revealBtn = (mask && filtered.length)
-        ? `<button type="button" class="eb-meta-link" id="btn-eb-reveal-all">${manualRevealAll ? '遮蓋答案' : '揭曉全部'}</button>` : '';
-      const resetBtn = hasAnyFilter
-        ? `<button type="button" class="eb-meta-link" id="btn-eb-reset-filters">重設</button>` : '';
-      metaEl.innerHTML = `<span class="eb-meta-cnt">${countText}</span><span class="eb-meta-acts">${keepBtn}${readBtn}${revealBtn}${foldBtns}${resetBtn}</span>`;
-
-      metaEl.querySelector('#btn-eb-reapply')?.addEventListener('click', () => {
-        sessionKeepIds.clear();
-        sessionKeepSentKeys.clear();
-        renderUsageNotebook();
-      });
-      metaEl.querySelector('#btn-eb-mark-usage-read')?.addEventListener('click', () => {
-        const prevSeen = ui.usageSeenAt;
-        const prevMap = { ...ui.sentReadMap };
-        const prevZero = ui.zeroUsageDismissedAt;
-        ui.usageSeenAt = Date.now();
-        ui.zeroUsageDismissedAt = Date.now();
-        saveUiState();
-        showUndo('已標記用法錯題本為已讀', () => {
-          ui.usageSeenAt = prevSeen;
-          ui.sentReadMap = prevMap;
-          ui.zeroUsageDismissedAt = prevZero;
-          saveUiState();
+    const chart = document.getElementById('usage-weak-chart');
+    if (chart) {
+      chart.innerHTML = sortedCats.length
+        ? sortedCats.map(([cat, c], idx) => {
+            const pct = Math.round((c / total) * 100);
+            const rankCls = idx === 0 ? '' : idx === 1 ? 'rank-2' : idx === 2 ? 'rank-3' : 'rank-other';
+            return `<div class="wc-row ${usageCatFilter === cat ? 'active' : ''}" data-wcat="${esc(cat)}">
+              <span class="wc-label">${esc(cat)}</span>
+              <div class="wc-track"><div class="wc-fill ${rankCls}" style="width:${pct}%;"></div></div>
+              <span class="wc-val">${pct}% (${c})</span>
+            </div>`;
+          }).join('')
+        : '<div class="faint">尚無用法錯題資料，批改或匯入 AI 結果後將自動繪製弱點圖。</div>';
+      chart.querySelectorAll('.wc-row').forEach(r => {
+        r.addEventListener('click', () => {
+          usageCatFilter = usageCatFilter === r.dataset.wcat ? 'ALL' : r.dataset.wcat;
+          clearStabilityLocks();
+          renderUsageNotebook();
         });
-        renderUsageNotebook();
       });
-      metaEl.querySelector('#btn-eb-expand-all')?.addEventListener('click', () => {
-        sentGroups.forEach(g => sentenceOpenState.set(g.key, true));
+    }
+
+    const clearCatBtn = document.getElementById('btn-eb-clear-cat');
+    if (clearCatBtn) clearCatBtn.style.display = usageCatFilter !== 'ALL' ? 'inline-block' : 'none';
+
+    const masked = !!state.settings.maskUsageAnswers;
+    const chkMask = document.getElementById('chk-mask-answers');
+    if (chkMask) chkMask.checked = masked;
+
+    const searchInput = document.getElementById('usage-search');
+    const clearSearchBtn = document.getElementById('btn-eb-search-clear');
+    if (clearSearchBtn && searchInput) {
+      clearSearchBtn.classList.toggle('show', searchInput.value.trim().length > 0);
+    }
+
+    let list = getFilteredUsages(state);
+    const grpEl = document.getElementById('usage-group-by');
+    const grp = grpEl ? grpEl.value : 'sentence';
+    const srtEl = document.getElementById('usage-sort-by');
+    const srt = srtEl ? srtEl.value : 'recent';
+
+    if (grp !== 'sentence' && lockedFlatOrder) {
+      list = applyLockedOrder(list, u => u.id, lockedFlatOrder);
+    }
+
+    const unreadCounts = getUnreadCounts(state);
+    const hasUsageUnread = (unreadCounts.usage + unreadCounts.zeroErr) > 0;
+
+    // Result meta bar with per-tab mark-read (c2), expand/collapse, export
+    const metaEl = document.getElementById('eb-result-meta');
+    if (metaEl) {
+      const catText = usageCatFilter !== 'ALL' ? ` · 類別「${esc(usageCatFilter)}」` : '';
+      const starText = usageStarOnly ? ' · ★星號' : '';
+      metaEl.innerHTML = `
+        <span>顯示 <strong>${list.length}</strong> / ${state.usages.length} 筆${catText}${starText}</span>
+        <span class="eb-mini-actions">
+          ${hasUsageUnread ? '<button type="button" class="eb-link-btn eb-link-danger" id="btn-eb-mark-usage-read">標為已讀</button>' : ''}
+          ${masked && list.length ? `<button type="button" class="eb-link-btn" id="btn-eb-toggle-reveal">${manualRevealAll ? '全部遮蓋' : '全部揭曉'}</button>` : ''}
+          ${grp === 'sentence' && list.length ? '<button type="button" class="eb-link-btn" id="btn-eb-expand-all">展開</button><button type="button" class="eb-link-btn" id="btn-eb-collapse-all">收合</button>' : ''}
+          ${state.usages.length ? '<button type="button" class="eb-link-btn" id="btn-eb-export-csv">CSV</button>' : ''}
+          ${state.usages.length ? '<button type="button" class="eb-link-btn" id="btn-eb-export-md">MD</button>' : ''}
+          ${hasActiveUsageFilters() ? '<button type="button" class="eb-link-btn" id="btn-eb-reset-filters">重設</button>' : ''}
+        </span>`;
+
+      const mrBtn = metaEl.querySelector('#btn-eb-mark-usage-read');
+      if (mrBtn) mrBtn.addEventListener('click', () => {
+        const prevTs = ui.lastReadUsageAt;
+        const prevMap = { ...ui.readSentenceMap };
+        const maxLog = (state.aiLogs || []).reduce((m, l) => Math.max(m, Number(l?.importedAt) || 0), 0);
+        ui.lastReadUsageAt = Math.max(ui.lastReadUsageAt || 0, maxLog || Date.now());
+        saveUiState();
         renderUsageNotebook();
+        showUndoBar('已清除「用法／文法」分頁紅點', () => {
+          ui.lastReadUsageAt = prevTs;
+          ui.readSentenceMap = prevMap;
+          saveUiState();
+          renderUsageNotebook();
+        });
       });
-      metaEl.querySelector('#btn-eb-collapse-all')?.addEventListener('click', () => {
-        sentGroups.forEach(g => sentenceOpenState.set(g.key, false));
-        renderUsageNotebook();
-      });
-      metaEl.querySelector('#btn-eb-reveal-all')?.addEventListener('click', () => {
+      const revBtn = metaEl.querySelector('#btn-eb-toggle-reveal');
+      if (revBtn) revBtn.addEventListener('click', () => {
         manualRevealAll = !manualRevealAll;
         renderUsageNotebook();
       });
-      metaEl.querySelector('#btn-eb-reset-filters')?.addEventListener('click', () => {
-        usageCatFilter = 'ALL';
-        usageSrsFilter = 'all';
-        usageSevFilter = 'all';
-        usageUnitFilter = 'ALL';
-        sessionKeepIds.clear();
-        sessionKeepSentKeys.clear();
-        const s = document.getElementById('usage-search');
-        if (s) s.value = '';
-        const sv = document.getElementById('eb-sev-filter');
-        if (sv) sv.value = 'all';
-        const un = document.getElementById('eb-unit-filter');
-        if (un) un.value = 'ALL';
-        syncSrsChipUI();
-        renderUsageNotebook();
+      const csvBtn = metaEl.querySelector('#btn-eb-export-csv');
+      if (csvBtn) csvBtn.addEventListener('click', () => exportUsagesCSV(list));
+      const mdBtn = metaEl.querySelector('#btn-eb-export-md');
+      if (mdBtn) mdBtn.addEventListener('click', () => exportUsagesMD(list));
+      const rstBtn = metaEl.querySelector('#btn-eb-reset-filters');
+      if (rstBtn) rstBtn.addEventListener('click', resetUsageFilters);
+      const expBtn = metaEl.querySelector('#btn-eb-expand-all');
+      if (expBtn) expBtn.addEventListener('click', () => {
+        const listEl = document.getElementById('usage-list');
+        if (!listEl) return;
+        listEl.querySelectorAll('.eb-sent-card').forEach(d => {
+          d.open = true;
+          sentenceOpenState.set(d.dataset.sentKey, true);
+        });
+        if (!isCompact) autoResizeAllNotes();
+      });
+      const colBtn = metaEl.querySelector('#btn-eb-collapse-all');
+      if (colBtn) colBtn.addEventListener('click', () => {
+        const listEl = document.getElementById('usage-list');
+        if (!listEl) return;
+        listEl.querySelectorAll('.eb-sent-card').forEach(d => {
+          d.open = false;
+          sentenceOpenState.set(d.dataset.sentKey, false);
+        });
       });
     }
 
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="eb-empty"><p class="muted" style="margin:0 0 8px;">${allUsages.length ? '目前沒有符合篩選條件的錯題。' : '目前尚無用法錯題紀錄，完成批改後會自動彙整至此！'}</p>${usageSrsFilter === 'new' ? '<span class="muted" style="font-size:0.78rem;">提示：目前沒有未讀的新批改句子。</span>' : ''}</div>`;
+    const container = document.getElementById('usage-list');
+    if (!container) return;
+    container.classList.toggle('is-compact', isCompact);
+
+    const shouldMask = masked && !manualRevealAll;
+
+    const renderFlatCard = u => {
+      const due = formatDueBadge(u, now);
+      const dueNow = isUsageDue(u, now);
+      const sev = SEV_META[u.severity] || SEV_META.mid;
+      const doneIv = computeIntervalDays('done', (u.reviewCount || 0) + (u.srs === 'done' ? 0 : 1));
+      const deductTxt = u.deduct > 0 ? `-${Number(u.deduct).toFixed(u.deduct % 1 ? 1 : 0)}分` : '';
+      const isKept = sessionKeepIds.has(u.id);
+      const starred = isUsageStarred(u.id);
+
+      if (isCompact) {
+        return `
+          <div class="err-card eb-flat-compact sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''} ${isKept ? 'is-session-kept' : ''}" data-uid="${esc(u.id)}">
+            <div class="eb-card-top">
+              <div class="eb-badges">
+                ${renderStarBtn('usage', u.id, starred, 'is-mini')}
+                <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+                ${deductTxt ? `<span class="eb-badge-deduct">${esc(deductTxt)}</span>` : ''}
+                <span class="badge ${u.count >= 3 ? 'badge-l3' : 'badge-l2'}">×${u.count}</span>
+                ${isKept ? '<span class="eb-session-pill">本次已標記</span>' : ''}
+              </div>
+              <div class="eb-mini-srs">
+                <button type="button" class="eb-msrs ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">不熟</button>
+                <button type="button" class="eb-msrs ${u.srs === 'mid' ? 'active-mid' : ''}" data-srs="${esc(u.id)}|mid">印象</button>
+                <button type="button" class="eb-msrs ${u.srs === 'done' ? 'active-done' : ''}" data-srs="${esc(u.id)}|done">精通</button>
+              </div>
+            </div>
+            ${u.zh ? `<div class="eb-zh-quote is-tight">${esc(u.zh)}</div>` : ''}
+            <div class="eb-compact-pair">
+              ${u.snippet ? `<span class="eb-cp-wrong">${esc(u.snippet)}</span><span class="eb-cp-arrow">→</span>` : ''}
+              <span class="eb-cp-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉">
+                <span class="right-text">${esc(u.correction)}</span>
+                <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+              </span>
+            </div>
+          </div>`;
+      }
+
+      const resolvedUa = resolveUserAnswer(u);
+      const snpClean = String(u.snippet || '').trim();
+      const uaHasSnippet = !!(snpClean && resolvedUa && resolvedUa.toLowerCase().includes(snpClean.toLowerCase()));
+      const ctxDetailsHtml = resolvedUa ? `
+          <details class="eb-ctx-details">
+            <summary>展開查看原句與錯處</summary>
+            <div class="eb-ctx-body">
+              <div class="eb-ctx-sentence">${highlightSnippetHtml(resolvedUa, u.snippet)}</div>
+              ${(snpClean && !uaHasSnippet) ? `<div class="eb-ctx-tip">對應錯誤片段：<s>${esc(snpClean)}</s></div>` : ''}
+            </div>
+          </details>` : '';
+
+      return `
+        <div class="err-card sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''} ${dueNow && u.srs !== 'done' ? 'is-due' : ''} ${isKept ? 'is-session-kept' : ''}" data-uid="${esc(u.id)}">
+          <div class="eb-card-top">
+            <div class="eb-badges">
+              ${renderStarBtn('usage', u.id, starred, 'is-mini')}
+              <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+              ${u.unit ? `<span class="badge badge-topic">${esc(u.unit)}</span>` : ''}
+              <span class="eb-badge-sev ${esc(u.severity)}">${sev.label}</span>
+              ${deductTxt ? `<span class="eb-badge-deduct">${esc(deductTxt)}</span>` : ''}
+              <span class="badge ${u.count >= 3 ? 'badge-l3' : 'badge-l2'}">×${u.count}</span>
+              <span class="eb-badge-due ${due.cls}">${esc(due.text)}</span>
+              ${isKept ? '<span class="eb-session-pill">本次已標記</span>' : ''}
+            </div>
+            <div class="eb-card-btns">
+              <button type="button" class="eb-icon-btn eb-btn-plus" data-plus-u="${esc(u.id)}" title="再錯一次">+1</button>
+              <button type="button" class="eb-icon-btn" data-edit-u="${esc(u.id)}" title="編輯">編</button>
+              <button type="button" class="eb-icon-btn eb-btn-del" data-del-u="${esc(u.id)}" title="刪除">刪</button>
+            </div>
+          </div>
+          ${u.zh ? `<div class="eb-zh-quote">${esc(u.zh)}</div>` : ''}
+          ${u.snippet ? `<div class="strip-wrong">${esc(u.snippet)}</div>` : ''}
+          <div class="strip-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
+            <span class="right-text">${esc(u.correction)}</span>
+            <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+          </div>
+          ${ctxDetailsHtml}
+          <div class="srs-row">
+            <span class="faint">掌握度：</span>
+            <button type="button" class="srs-btn ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">還不熟 (1天)</button>
+            <button type="button" class="srs-btn ${u.srs === 'mid' ? 'active-mid' : ''}" data-srs="${esc(u.id)}|mid">有點印象 (3天)</button>
+            <button type="button" class="srs-btn ${u.srs === 'done' ? 'active-done' : ''}" data-srs="${esc(u.id)}|done">已精通 (${doneIv}天)</button>
+          </div>
+          <div class="eb-schedule-meta">
+            <span>上次複習：${formatShortDate(u.lastReviewedAt)}｜累計複習 ${u.reviewCount || 0} 次</span>
+            <span>下次排程：${u.nextReviewAt ? formatShortDate(u.nextReviewAt) : '立即'}</span>
+          </div>
+          <textarea class="note-textarea" data-unote="${esc(u.id)}" placeholder="寫下文法提示、易混比較或個人記憶口訣…">${esc(u.note || '')}</textarea>
+        </div>`;
+    };
+
+    if (!list.length) {
+      container.innerHTML = `
+        <div class="eb-empty">
+          <p class="muted" style="margin:0;">${state.usages.length ? '沒有符合目前篩選條件的用法錯題。' : '目前還沒有用法／文法錯題，批改練習或按「+ 新增」就能開始累積。'}</p>
+          ${hasActiveUsageFilters() ? '<button type="button" class="btn btn-sm btn-soft" id="btn-eb-empty-reset">清除所有篩選</button>' : ''}
+        </div>`;
+      const er = container.querySelector('#btn-eb-empty-reset');
+      if (er) er.addEventListener('click', resetUsageFilters);
       renderSummary();
       return;
     }
 
-    if (groupBy === 'sentence') {
-      listEl.innerHTML = sentGroups.map(g => buildSentenceCardHtml(g, mask, compact)).join('');
-    } else if (groupBy === 'none') {
-      listEl.innerHTML = filtered.map(it => buildUsageItemHtml(it, mask, null, compact)).join('');
-    } else {
-      const buckets = {};
-      filtered.forEach(it => {
-        const key = groupBy === 'category'
-          ? (it.category || '未分類')
-          : groupBy === 'unit'
-            ? (it.unit || '綜合練習')
-            : (SEVERITY_META[it.severity]?.label || '輕微');
-        if (!buckets[key]) buckets[key] = [];
-        buckets[key].push(it);
-      });
-      const keys = Object.keys(buckets).sort((a, b) => {
-        if (groupBy === 'severity') {
-          const order = { '高風險': 3, '中度': 2, '輕微': 1 };
-          return (order[b] || 0) - (order[a] || 0);
+    if (grp === 'none') {
+      container.innerHTML = list.map(renderFlatCard).join('');
+    } else if (grp === 'sentence') {
+      let groups = buildSentenceGroups(list, state, { sortMode: srt, now });
+      if (lockedGroupOrder) {
+        groups = applyLockedOrder(groups, g => g.key, lockedGroupOrder);
+      }
+
+      container.innerHTML = groups.map(g => {
+        const isOpen = sentenceOpenState.has(g.key) ? sentenceOpenState.get(g.key) : true;
+        const lv = (g.question && bridge.calcDifficulty) ? bridge.calcDifficulty(g.question) : 0;
+        const lvBadge = lv ? `<span class="badge badge-l${lv}">L${lv}</span>` : '';
+        const latestLog = g.logs[0] || null;
+        const oldestLog = g.logs.length > 1 ? g.logs[g.logs.length - 1] : null;
+        let scoreTxt = '';
+        if (latestLog && latestLog.score != null) {
+          const maxS = latestLog.maxScore || 4;
+          scoreTxt = oldestLog && oldestLog.score != null
+            ? `${oldestLog.score} → ${latestLog.score} / ${maxS}`
+            : `${latestLog.score} / ${maxS}`;
         }
-        return buckets[b].length - buckets[a].length;
+        const dueCnt = g.items.filter(x => isUsageDue(x, now)).length;
+        const unread = isSentenceUnread(g);
+        const sStarred = isSentenceStarred(g.key);
+        const anyKept = g.items.some(x => sessionKeepIds.has(x.id));
+        const { hl, ordered } = getOrderedMixedMarks(g);
+
+        const versions = [];
+        if (latestLog?.corrected) versions.push({ k: 'corrected', label: '修正版', text: latestLog.corrected });
+        if (latestLog?.polished) versions.push({ k: 'polished', label: '進階佳句', text: latestLog.polished });
+        if (g.question?.answer) versions.push({ k: 'ref', label: '參考答案', text: g.question.answer });
+        const activeVer = versions.some(v => v.k === sentenceActiveVer.get(g.key))
+          ? sentenceActiveVer.get(g.key)
+          : (versions[0]?.k || '');
+
+        const retryBtn = g.question
+          ? `<button type="button" class="eb-icon-btn eb-btn-retry" data-retry-q="${esc(g.question.id)}" data-retry-zh="${esc(g.zh)}" title="帶回練習室清空草稿重練此句">重練</button>`
+          : '';
+
+        const mixedSubHtml = ordered.map((entry, idx) => {
+          const num = entry.pos ? entry.pos.num : (idx + 1);
+          const matched = !!entry.pos;
+          if (entry.kind === 'usage') {
+            const u = entry.item;
+            const due = formatDueBadge(u, now);
+            const sev = SEV_META[u.severity] || SEV_META.mid;
+            const doneIv = computeIntervalDays('done', (u.reviewCount || 0) + (u.srs === 'done' ? 0 : 1));
+            const snpTrim = String(u.snippet || '').trim();
+            const unMatchedTip = (g.userAnswer && snpTrim && snpTrim !== '(手動)' && !matched)
+              ? '<span class="eb-unmatched-tip">（未直接比對）</span>' : '';
+            const isKept = sessionKeepIds.has(u.id);
+            const uStar = isUsageStarred(u.id);
+            const deductTxt = u.deduct > 0 ? `-${Number(u.deduct).toFixed(u.deduct % 1 ? 1 : 0)}` : '';
+
+            if (isCompact) {
+              return `
+                <div class="eb-sub-compact sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''} ${isKept ? 'is-session-kept' : ''}" data-uid="${esc(u.id)}">
+                  <div class="eb-sc-head">
+                    <div class="eb-badges">
+                      <span class="eb-num-dot is-usage">${num}</span>
+                      ${renderStarBtn('usage', u.id, uStar, 'is-mini')}
+                      <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+                      ${deductTxt ? `<span class="eb-badge-deduct">${esc(deductTxt)}</span>` : ''}
+                      ${u.count >= 2 ? `<span class="badge ${u.count >= 3 ? 'badge-l3' : 'badge-l2'}">×${u.count}</span>` : ''}
+                      ${isKept ? '<span class="eb-session-pill">已標記</span>' : ''}
+                      ${unMatchedTip}
+                    </div>
+                    <div class="eb-mini-srs">
+                      <button type="button" class="eb-msrs ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">不熟</button>
+                      <button type="button" class="eb-msrs ${u.srs === 'mid' ? 'active-mid' : ''}" data-srs="${esc(u.id)}|mid">印象</button>
+                      <button type="button" class="eb-msrs ${u.srs === 'done' ? 'active-done' : ''}" data-srs="${esc(u.id)}|done">精通</button>
+                    </div>
+                  </div>
+                  <div class="eb-compact-pair">
+                    ${u.snippet ? `<span class="eb-cp-wrong">${esc(u.snippet)}</span><span class="eb-cp-arrow">→</span>` : ''}
+                    <span class="eb-cp-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉">
+                      <span class="right-text">${esc(u.correction)}</span>
+                      <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+                    </span>
+                  </div>
+                </div>`;
+            }
+
+            return `
+            <div class="eb-sub-err sev-${esc(u.severity)} ${u.srs === 'done' ? 'srs-mastered' : ''} ${isKept ? 'is-session-kept' : ''}" data-uid="${esc(u.id)}">
+              <div class="eb-card-top">
+                <div class="eb-badges">
+                  <span class="eb-num-dot is-usage">${num}</span>
+                  ${renderStarBtn('usage', u.id, uStar, 'is-mini')}
+                  <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+                  <span class="eb-badge-sev ${esc(u.severity)}">${sev.label}</span>
+                  ${deductTxt ? `<span class="eb-badge-deduct">${esc(deductTxt)}分</span>` : ''}
+                  <span class="badge ${u.count >= 3 ? 'badge-l3' : 'badge-l2'}">×${u.count}</span>
+                  <span class="eb-badge-due ${due.cls}">${esc(due.text)}</span>
+                  ${isKept ? '<span class="eb-session-pill">本次已標記</span>' : ''}
+                  ${unMatchedTip}
+                </div>
+                <div class="eb-card-btns">
+                  <button type="button" class="eb-icon-btn eb-btn-plus" data-plus-u="${esc(u.id)}" title="再錯一次">+1</button>
+                  <button type="button" class="eb-icon-btn" data-edit-u="${esc(u.id)}" title="編輯">編</button>
+                  <button type="button" class="eb-icon-btn eb-btn-del" data-del-u="${esc(u.id)}" title="刪除">刪</button>
+                </div>
+              </div>
+              ${u.snippet ? `<div class="strip-wrong">${esc(u.snippet)}</div>` : ''}
+              <div class="strip-right ${shouldMask ? 'masked' : ''}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
+                <span class="right-text">${esc(u.correction)}</span>
+                <button type="button" class="speaker-btn" data-speak="${esc(u.correction)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+              </div>
+              <div class="srs-row">
+                <span class="faint">掌握度：</span>
+                <button type="button" class="srs-btn ${u.srs === 'hard' ? 'active-hard' : ''}" data-srs="${esc(u.id)}|hard">還不熟 (1天)</button>
+                <button type="button" class="srs-btn ${u.srs === 'mid' ? 'active-mid' : ''}" data-srs="${esc(u.id)}|mid">有點印象 (3天)</button>
+                <button type="button" class="srs-btn ${u.srs === 'done' ? 'active-done' : ''}" data-srs="${esc(u.id)}|done">已精通 (${doneIv}天)</button>
+              </div>
+              <textarea class="note-textarea" data-unote="${esc(u.id)}" placeholder="寫下文法提示或記憶口訣…">${esc(u.note || '')}</textarea>
+            </div>`;
+          }
+          return renderTypoChipHtml(entry.item, num, matched, g.userAnswer);
+        }).join('');
+
+        const histHtml = (!isCompact && g.logs.length > 1) ? `
+          <details class="eb-ctx-details">
+            <summary>歷次作答與得分紀錄（共 ${g.logs.length} 次）</summary>
+            <div class="eb-hist-list">
+              ${g.logs.map(l => `
+                <div class="eb-hist-item">
+                  <span class="faint">${formatShortDate(l.importedAt)}｜${l.score ?? '-'} / ${l.maxScore || 4}</span>
+                  <div>${esc(l.userAnswer || '')}</div>
+                  ${l.corrected ? `<div class="muted">→ ${esc(l.corrected)}</div>` : ''}
+                </div>`).join('')}
+            </div>
+          </details>` : '';
+
+        return `
+          <details class="eb-sent-card ${unread ? 'is-unread' : ''} ${anyKept ? 'has-session-kept' : ''}" data-sent-key="${esc(g.key)}" data-latest-log="${g.latestLogAt}" ${isOpen ? 'open' : ''}>
+            <summary class="eb-sent-summary">
+              <div class="eb-sent-head">
+                <div class="eb-badges">
+                  ${unread ? '<span class="eb-new-dot" title="新匯入的批改"></span>' : ''}
+                  ${renderStarBtn('sentence', g.key, sStarred)}
+                  ${lvBadge}
+                  ${g.unit ? `<span class="badge badge-topic">${esc(g.unit)}</span>` : ''}
+                  ${scoreTxt ? `<span class="eb-score-pill">${esc(scoreTxt)}</span>` : ''}
+                  <span class="eb-err-count">${g.items.length + g.typos.length} 錯點</span>
+                  ${dueCnt ? `<span class="eb-badge-due is-due">到期 ${dueCnt}</span>` : ''}
+                </div>
+                <div class="eb-card-btns">
+                  ${unread ? `<button type="button" class="eb-icon-btn eb-btn-read" data-mark-read="${esc(g.key)}" data-read-ts="${g.latestLogAt}" title="標為已讀">已讀</button>` : ''}
+                  ${retryBtn}
+                </div>
+              </div>
+              <div class="eb-sent-zh">${esc(g.zh || '（手動新增項目）')}</div>
+            </summary>
+            <div class="eb-sent-body">
+              ${hl.html ? `<div class="eb-sent-orig">${isCompact ? '' : '<span class="eb-sec-label">你的作答</span>'}<div class="eb-ctx-sentence">${hl.html}</div></div>` : ''}
+              ${versions.length ? `
+                <div class="eb-ver-wrap">
+                  <div class="eb-ver-tabs">
+                    ${versions.map(v => `<button type="button" class="eb-ver-tab ${v.k === activeVer ? 'active' : ''}" data-ver-key="${esc(g.key)}" data-ver-k="${v.k}">${v.label}</button>`).join('')}
+                  </div>
+                  ${versions.map(v => `
+                    <div class="eb-ver-panel strip-right ${v.k === activeVer ? 'is-shown' : ''} ${shouldMask ? 'masked' : ''}" data-ver-panel="${esc(g.key)}|${v.k}" data-reveal-strip="1" title="點擊遮蓋／揭曉答案">
+                      <span class="right-text">${esc(v.text)}</span>
+                      <button type="button" class="speaker-btn" data-speak="${esc(v.text)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+                    </div>`).join('')}
+                </div>` : ''}
+              ${g.hiddenSiblingCount ? `<div class="eb-hidden-note">另有 ${g.hiddenSiblingCount} 筆同句錯題被目前篩選隱藏</div>` : ''}
+              <div class="eb-sub-list">${mixedSubHtml}</div>
+              ${histHtml}
+            </div>
+          </details>`;
+      }).join('');
+    } else {
+      const map = new Map();
+      list.forEach(u => {
+        let k = '未分類';
+        if (grp === 'category') k = u.category || '其他';
+        else if (grp === 'unit') k = u.unit || '未標註';
+        else if (grp === 'severity') k = SEV_META[u.severity]?.label || '中度';
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(u);
       });
-      listEl.innerHTML = keys.map(k => `
-        <details class="eb-group-acc" open>
-          <summary>${esc(k)} <span class="badge">${buckets[k].length}</span></summary>
-          <div class="eb-group-body">${buckets[k].map(it => buildUsageItemHtml(it, mask, null, compact)).join('')}</div>
+      const entries = Array.from(map.entries());
+      if (grp === 'severity') {
+        const order = { '高危': 0, '中度': 1, '輕微': 2 };
+        entries.sort((a, b) => (order[a[0]] ?? 9) - (order[b[0]] ?? 9));
+      }
+      container.innerHTML = entries.map(([k, arr]) => `
+        <details class="group-accordion" open>
+          <summary>
+            <span class="eb-group-title">${esc(k)}</span>
+            <span class="faint">${arr.length} 筆 · 到期 ${arr.filter(x => isUsageDue(x, now)).length} · 高危 ${arr.filter(x => x.severity === 'high').length}</span>
+          </summary>
+          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">${arr.map(renderFlatCard).join('')}</div>
         </details>`).join('');
     }
 
-    wireUsageListEvents(listEl, state, bridge);
-    if (!compact) autoResizeAllNotes();
+    bindUsageCardEvents(container, state, bridge, grp);
+    if (!isCompact && typeof requestAnimationFrame === 'function') requestAnimationFrame(autoResizeAllNotes);
     renderSummary();
-    if (anchor) restoreAnchor(anchor);
   }
 
-  function wireUsageListEvents(listEl, state, bridge) {
-    // Track sentence fold toggle (and auto-mark read on explicit interact)
-    listEl.querySelectorAll('.eb-sent-card').forEach(det => {
-      det.addEventListener('toggle', () => {
-        const k = det.dataset.sentKey;
-        if (k) sentenceOpenState.set(k, det.open);
+  function snapshotCurrentDomOrder(container, grp) {
+    if (grp === 'sentence') {
+      lockedGroupOrder = Array.from(container.querySelectorAll('.eb-sent-card')).map(el => el.dataset.sentKey);
+    } else {
+      lockedFlatOrder = Array.from(container.querySelectorAll('[data-uid]')).map(el => el.dataset.uid);
+    }
+  }
+
+  function handleTypoQuickCheck(tk, word, onDone) {
+    const bridge = B();
+    const state = bridge.getState();
+    const key = String(tk || word || '').trim().toLowerCase();
+    if (!key) return;
+    let t = state.typos[key];
+    const existed = !!t;
+    const prevSnap = existed ? JSON.parse(JSON.stringify(t)) : null;
+    if (!t) {
+      t = normalizeTypoItem({
+        correct: word || key,
+        wrongForms: {},
+        totalMistakes: 1,
+        correctStreak: 0,
+        status: 'danger',
+        severity: 'low',
+        updatedAt: Date.now()
+      });
+      state.typos[key] = t;
+    } else {
+      normalizeTypoItem(t);
+    }
+    let msg = '';
+    if (t.status === 'cleared') {
+      t.status = 'danger';
+      t.correctStreak = 0;
+      msg = `已將「${t.correct}」放回危險區`;
+    } else {
+      t.correctStreak = (Number(t.correctStreak) || 0) + 1;
+      t.lastReviewedAt = Date.now();
+      if (t.correctStreak >= 2) {
+        t.correctStreak = 2;
+        t.status = 'cleared';
+        msg = `「${t.correct}」連對 2 次，已解除地雷！`;
+      } else {
+        msg = `「${t.correct}」連對 ${t.correctStreak}/2`;
+      }
+    }
+    t.updatedAt = Date.now();
+    bridge.commitSave();
+    onDone();
+    showUndoBar(msg, () => {
+      if (existed) state.typos[key] = prevSnap;
+      else delete state.typos[key];
+      bridge.commitSave();
+      onDone();
+    });
+  }
+
+  function getCardAnchorSel(el) {
+    if (!el || !el.closest) return null;
+    const sent = el.closest('.eb-sent-card[data-sent-key]');
+    if (sent) return `.eb-sent-card[data-sent-key="${safeCssEscape(sent.dataset.sentKey)}"]`;
+    const flat = el.closest('[data-uid]');
+    if (flat) return `[data-uid="${safeCssEscape(flat.dataset.uid)}"]`;
+    return null;
+  }
+
+  function safeCssEscape(val) {
+    const s = String(val ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return safeCssEscape(s);
+    return s.replace(/["\\]/g, '\\$&');
+  }
+
+  function bindStarAndTypoMiniEvents(root, refreshFn) {
+    const bridge = B();
+    root.querySelectorAll('[data-star-kind]').forEach(btn => {
+      btn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const sel = getCardAnchorSel(btn);
+        const kind = btn.dataset.starKind;
+        const key = btn.dataset.starKey;
+        let on = false;
+        if (kind === 'sentence') {
+          on = toggleSentenceStar(key);
+          const card = btn.closest('[data-sent-key]');
+          if (card && Number(card.dataset.latestLog)) markSentenceRead(key, Number(card.dataset.latestLog));
+        } else if (kind === 'usage') on = toggleUsageStar(key);
+        else if (kind === 'typo') on = toggleTypoStar(key);
+        bridge.showToast(on ? '★ 已加入星號標註' : '已取消星號標註');
+        refreshFn(sel);
       });
     });
-
-    // Version tabs switcher
-    listEl.querySelectorAll('.eb-ver-tab').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const k = btn.dataset.skey;
-        if (!k) return;
-        sentenceActiveVer.set(k, btn.dataset.ver);
-        const anchor = captureAnchor(btn);
-        renderUsageNotebook(anchor);
-      });
-    });
-
-    // Sentence Star toggle
-    listEl.querySelectorAll('[data-s-star]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const anchor = captureAnchor(btn);
-        const nowOn = toggleSentStar(btn.dataset.sStar);
-        btn.classList.toggle('is-starred', nowOn);
-        btn.textContent = nowOn ? '★' : '☆';
-        if (activeTab === 'quick') renderQuickReview();
-        if (usageSrsFilter === 'star' || (document.getElementById('usage-sort-by')?.value === 'star')) {
-          renderUsageNotebook(anchor);
-        } else {
-          syncAllUnreadDots(state);
+    root.querySelectorAll('[data-typo-diff]').forEach(btn => {
+      btn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const sel = getCardAnchorSel(btn);
+        const res = cycleTypoDifficulty(btn.dataset.typoDiff, btn.dataset.typoWord);
+        if (res) {
+          const dm = TYPO_DIFF_META[res.level] || TYPO_DIFF_META.mid;
+          bridge.showToast(`「${btn.dataset.typoWord}」難度：${dm.label}${res.manual ? '（手動）' : '（已恢復自動）'}`);
         }
+        refreshFn(sel);
       });
     });
-
-    // Usage Item Star toggle
-    listEl.querySelectorAll('[data-u-star]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const anchor = captureAnchor(btn);
-        const nowOn = toggleUsageStar(btn.dataset.uStar);
-        btn.classList.toggle('is-starred', nowOn);
-        btn.textContent = nowOn ? '★' : '☆';
-        if (usageSrsFilter === 'star') renderUsageNotebook(anchor);
-        else syncAllUnreadDots(state);
+    root.querySelectorAll('[data-typo-ok]').forEach(btn => {
+      btn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const sel = getCardAnchorSel(btn);
+        handleTypoQuickCheck(btn.dataset.typoOk, btn.dataset.typoWord, () => refreshFn(sel));
       });
     });
+  }
 
-    // Typo Chip Star toggle
-    listEl.querySelectorAll('[data-t-star]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const nowOn = toggleTypoStar(btn.dataset.tStar);
-        btn.classList.toggle('is-starred', nowOn);
-        btn.textContent = nowOn ? '★' : '☆';
+  function bindUsageCardEvents(container, state, bridge, grp) {
+    container.querySelectorAll('[data-reveal-strip]').forEach(el => {
+      el.addEventListener('click', ev => {
+        if (ev.target.closest('.speaker-btn')) return;
+        el.classList.toggle('masked');
       });
     });
-
-    // Typo Chip Difficulty Cycle
-    listEl.querySelectorAll('[data-t-diff]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const key = btn.dataset.tDiff;
-        const cur = inferTypoDifficulty(key, key).level;
-        const next = cur === 1 ? 2 : cur === 2 ? 3 : 1;
-        const anchor = captureAnchor(btn);
-        setTypoDifficulty(key, next);
-        bridge.showToast(`「${key}」難度設為 ${DIFF_META[next].short} ${DIFF_META[next].label}`);
-        renderUsageNotebook(anchor);
+    container.querySelectorAll('[data-speak]').forEach(b => {
+      b.addEventListener('click', ev => {
+        ev.stopPropagation();
+        bridge.speakText(b.dataset.speak);
       });
     });
-
-    // Typo Chip Quick ✓ (increment correctStreak; 2/2 clears!)
-    listEl.querySelectorAll('[data-chip-check]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const key = btn.dataset.chipCheck;
-        const t = state.typos?.[key];
-        if (!t) return;
-        const prev = snapshotTypo(t);
-        const anchor = captureAnchor(btn);
-        if (t.status === 'cleared') {
-          t.status = 'danger';
-          t.correctStreak = 0;
-          t.updatedAt = Date.now();
-          bridge.commitSave();
-          showUndo(`已將「${t.correct}」放回危險區`, () => { Object.assign(t, prev); });
-        } else {
-          t.correctStreak = (Number(t.correctStreak) || 0) + 1;
-          t.lastReviewedAt = Date.now();
-          if (t.correctStreak >= 2) {
-            t.status = 'cleared';
-            t.correctStreak = 2;
-            showUndo(`已解除「${t.correct}」拼字地雷（2/2）`, () => { Object.assign(t, prev); });
-          } else {
-            showUndo(`「${t.correct}」拼字連對 ${t.correctStreak}/2`, () => { Object.assign(t, prev); });
-          }
-          bridge.commitSave();
-        }
-        renderUsageNotebook(anchor);
-      });
-    });
-
-    // Mark single sentence read
-    listEl.querySelectorAll('[data-s-read]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const k = btn.dataset.sRead;
-        const prevRead = ui.sentReadMap[k] || 0;
-        const anchor = captureAnchor(btn);
-        markSentenceRead(k, Date.now());
-        showUndo('已標記此句為已讀', () => {
-          if (prevRead) ui.sentReadMap[k] = prevRead; else delete ui.sentReadMap[k];
+    container.querySelectorAll('[data-mark-read]').forEach(b => {
+      b.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const key = b.dataset.markRead;
+        const ts = Number(b.dataset.readTs) || 0;
+        const prevVal = ui.readSentenceMap[key];
+        markSentenceRead(key, ts);
+        renderUsageNotebook();
+        showUndoBar('已將此句標為已讀', () => {
+          if (prevVal == null) delete ui.readSentenceMap[key];
+          else ui.readSentenceMap[key] = prevVal;
           saveUiState();
+          renderUsageNotebook();
         });
-        renderUsageNotebook(anchor);
       });
     });
 
-    // Re-practice single sentence
-    listEl.querySelectorAll('[data-s-practice]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const zh = btn.dataset.sPractice;
-        const k = normZhKey(zh);
-        if (k) markSentenceRead(k, Date.now());
-        const q = (state.questions || []).find(item => normZhKey(item.zh) === k);
-        if (q && typeof bridge.practiceQuestion === 'function') {
-          bridge.practiceQuestion(q.id);
-        } else if (typeof bridge.openFreePractice === 'function') {
-          bridge.openFreePractice(zh);
-        } else {
-          bridge.showToast('可至「練功房」搜尋此題進行重練');
-        }
-      });
+    bindStarAndTypoMiniEvents(container, sel => {
+      const scroller = document.getElementById('main-scroll');
+      const prevScroll = scroller ? scroller.scrollTop : 0;
+      const anchor = sel ? captureAnchor(sel) : null;
+      renderUsageNotebook();
+      if (anchor) restoreAnchor(anchor);
+      else if (scroller) scroller.scrollTop = prevScroll;
     });
 
-    // Expand compact note inline
-    listEl.querySelectorAll('[data-toggle-note]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const id = btn.dataset.toggleNote;
-        if (expandedNoteIds.has(id)) expandedNoteIds.delete(id);
-        else expandedNoteIds.add(id);
-        renderUsageNotebook(captureAnchor(btn));
-      });
-    });
-
-    // Reveal masked text
-    listEl.querySelectorAll('[data-reveal]').forEach(el => {
-      el.addEventListener('click', e => {
-        if (e.target.closest('button')) return;
-        el.classList.toggle('revealed');
-      });
-    });
-
-    // Speak buttons
-    listEl.querySelectorAll('[data-speak]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        bridge.speakText(btn.dataset.speak);
-      });
-    });
-
-    // SRS Mastery Update (Problem 1 Fix: Anchor + Keep in Place + 5s Undo + No updatedAt bump!)
-    listEl.querySelectorAll('[data-srs]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const uid = btn.dataset.uid;
-        const level = btn.dataset.srs;
-        const it = (state.usages || []).find(x => x.id === uid);
+    // Anti-jump SRS button handler (Problem 1 + 5s Undo)
+    container.querySelectorAll('[data-srs]').forEach(b => {
+      b.addEventListener('click', () => {
+        const [id, lv] = b.dataset.srs.split('|');
+        const it = state.usages.find(x => x.id === id);
         if (!it) return;
+        const sentCard = b.closest('.eb-sent-card');
+        const anchorSel = sentCard
+          ? `.eb-sent-card[data-sent-key="${safeCssEscape(sentCard.dataset.sentKey)}"]`
+          : `[data-uid="${safeCssEscape(id)}"]`;
+        const anchor = captureAnchor(anchorSel);
+        snapshotCurrentDomOrder(container, grp);
+        sessionKeepIds.add(id);
 
-        const anchor = captureAnchor(btn);
-        const prevSnap = snapshotUsage(it);
-        const sKey = normZhKey(it.zh) || `__id_${it.id}`;
-        const prevReadTs = ui.sentReadMap[sKey] || 0;
-        const wasKept = sessionKeepIds.has(uid);
-
-        // Keep item visibly in place during active status filters
-        if (usageSrsFilter !== 'all') {
-          sessionKeepIds.add(uid);
-          sessionKeepSentKeys.add(sKey);
+        if (sentCard && Number(sentCard.dataset.latestLog)) {
+          markSentenceRead(sentCard.dataset.sentKey, Number(sentCard.dataset.latestLog));
         }
-        markSentenceRead(sKey, Date.now());
-        applySrsUpdate(it, level, true, false); // touchUpdatedAt = false!
 
-        const lbl = SRS_META[level]?.label || level;
-        showUndo(`已標為「${lbl}」`, () => {
-          Object.assign(it, prevSnap);
-          if (!wasKept) sessionKeepIds.delete(uid);
-          if (prevReadTs) ui.sentReadMap[sKey] = prevReadTs;
-          else delete ui.sentReadMap[sKey];
-          saveUiState();
-        });
-        renderUsageNotebook(anchor);
-      });
-    });
+        const { days, prev } = applySrsUpdate(it, lv, true, false);
+        renderUsageNotebook();
+        restoreAnchor(anchor);
 
-    // Edit-mode Note textarea auto-resize & auto-save
-    listEl.querySelectorAll('.eb-note-input').forEach(ta => {
-      ta.addEventListener('input', () => {
-        ta.style.height = 'auto';
-        ta.style.height = Math.max(34, ta.scrollHeight) + 'px';
-      });
-      ta.addEventListener('change', () => {
-        const it = (state.usages || []).find(x => x.id === ta.dataset.noteU);
-        if (it) {
-          it.note = ta.value;
+        showUndoBar(`已標記「${SRS_LABEL[lv]}」（${days} 天後複習）`, () => {
+          const cur = state.usages.find(x => x.id === id);
+          if (!cur) return;
+          const undoAnchor = captureAnchor(anchorSel);
+          restoreUsageSnapshot(cur, prev);
           bridge.commitSave();
-          bridge.showToast('已儲存筆記');
-        }
+          renderUsageNotebook();
+          restoreAnchor(undoAnchor);
+        });
       });
     });
 
-    // +1 / Edit / Delete (Edit Mode)
-    listEl.querySelectorAll('[data-plus-u]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const it = (state.usages || []).find(x => x.id === btn.dataset.plusU);
+    container.querySelectorAll('[data-plus-u]').forEach(b => {
+      b.addEventListener('click', () => {
+        const it = state.usages.find(x => x.id === b.dataset.plusU);
         if (!it) return;
-        const prevCount = it.count;
-        const prevUpd = it.updatedAt;
-        const anchor = captureAnchor(btn);
+        const sentCard = b.closest('.eb-sent-card');
+        const anchorSel = sentCard
+          ? `.eb-sent-card[data-sent-key="${safeCssEscape(sentCard.dataset.sentKey)}"]`
+          : `[data-uid="${safeCssEscape(it.id)}"]`;
+        const anchor = captureAnchor(anchorSel);
+        snapshotCurrentDomOrder(container, grp);
+        const prev = { count: it.count, srs: it.srs, severity: it.severity, nextReviewAt: it.nextReviewAt, updatedAt: it.updatedAt };
         it.count = (Number(it.count) || 1) + 1;
-        it.updatedAt = Date.now();
+        it.srs = 'hard';
+        it.nextReviewAt = Date.now();
+        if (it.count >= 3) it.severity = 'high';
+        else if (it.count === 2 && it.severity === 'low') it.severity = 'mid';
         bridge.commitSave();
-        showUndo(`錯次 +1（×${it.count}）`, () => { it.count = prevCount; it.updatedAt = prevUpd; });
-        renderUsageNotebook(anchor);
+        renderUsageNotebook();
+        restoreAnchor(anchor);
+        showUndoBar(`錯誤次數 +1（目前 ×${it.count}）`, () => {
+          Object.assign(it, prev);
+          bridge.commitSave();
+          renderUsageNotebook();
+          restoreAnchor(anchor);
+        });
       });
     });
-    listEl.querySelectorAll('[data-edit-u]').forEach(btn => {
-      btn.addEventListener('click', () => openUsageModal(btn.dataset.editU));
+
+    container.querySelectorAll('[data-edit-u]').forEach(b => {
+      b.addEventListener('click', () => {
+        const it = state.usages.find(x => x.id === b.dataset.editU);
+        if (it) openUsageModal(it);
+      });
     });
-    listEl.querySelectorAll('[data-del-u]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = (state.usages || []).findIndex(x => x.id === btn.dataset.delU);
-        if (idx === -1) return;
-        const target = state.usages[idx];
-        bridge.openModal('確認刪除錯題？', `
-          <p class="muted" style="margin:0 0 10px;">確定刪除「<strong>${esc(target.wrongPhrase || target.rightPhrase || target.category)}</strong>」嗎？</p>
+    container.querySelectorAll('[data-del-u]').forEach(b => {
+      b.addEventListener('click', () => {
+        const it = state.usages.find(x => x.id === b.dataset.delU);
+        if (!it) return;
+        bridge.openModal('確認刪除這筆錯題？', `
+          <p class="muted" style="margin:0 0 10px;">確定要刪除 <strong>[${esc(it.category)}]</strong>「${esc(it.correction.slice(0, 60))}」嗎？</p>
           <div class="btn-row" style="justify-content:flex-end;">
-            <button type="button" class="btn" id="eb-du-no">取消</button>
-            <button type="button" class="btn btn-danger" id="eb-du-ok">刪除</button>
+            <button type="button" class="btn" id="eb-del-no">取消</button>
+            <button type="button" class="btn btn-danger" id="eb-del-ok">刪除</button>
           </div>`, () => {
-          document.getElementById('eb-du-no').addEventListener('click', bridge.closeModal);
-          document.getElementById('eb-du-ok').addEventListener('click', () => {
-            const removed = state.usages.splice(idx, 1)[0];
+          document.getElementById('eb-del-no').addEventListener('click', bridge.closeModal);
+          document.getElementById('eb-del-ok').addEventListener('click', () => {
+            state.usages = state.usages.filter(x => x.id !== it.id);
             bridge.commitSave();
             bridge.closeModal();
-            showUndo('已刪除錯題', () => {
-              state.usages.splice(Math.min(idx, state.usages.length), 0, removed);
-            });
+            bridge.showToast('已刪除錯題');
             renderUsageNotebook();
           });
         });
       });
     });
-  }
-
-  /* -------------------------------------------------------------------
-     3rd Tab: 快速複習 (Quick Review Panel — Independent of Usage Filters)
-     ------------------------------------------------------------------- */
-  function getQuickGroups(allGroups, threshold) {
-    return allGroups.filter(g => {
-      if (!g.items.length) return false;
-      if (threshold === 'all_done') return g.items.every(u => u.srs === 'done');
-      if (threshold === 'no_hard') return g.items.every(u => u.srs !== 'hard');
-      if (threshold === 'due_done') return g.items.every(u => u.srs === 'done') && g.items.some(isUsageDue);
-      if (threshold === 'starred') return g.hasStar;
-      return true;
+    container.querySelectorAll('[data-unote]').forEach(ta => {
+      autoResizeTextarea(ta);
+      ta.addEventListener('input', () => {
+        autoResizeTextarea(ta);
+        const it = state.usages.find(x => x.id === ta.dataset.unote);
+        if (it) {
+          it.note = ta.value;
+          bridge.scheduleSave(400);
+        }
+      });
+    });
+    container.querySelectorAll('.eb-btn-retry').forEach(b => {
+      b.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (bridge.jumpToQuestion) {
+          bridge.jumpToQuestion(b.dataset.retryQ, { zh: b.dataset.retryZh, clearDraft: true });
+        }
+      });
+    });
+    container.querySelectorAll('.eb-sent-card').forEach(d => {
+      d.addEventListener('toggle', () => {
+        const key = d.dataset.sentKey;
+        sentenceOpenState.set(key, d.open);
+        if (d.open) {
+          const ts = Number(d.dataset.latestLog) || 0;
+          if (ts && markSentenceRead(key, ts)) {
+            d.classList.remove('is-unread');
+            const dot = d.querySelector('.eb-sent-summary .eb-new-dot');
+            if (dot) dot.remove();
+            const rBtn = d.querySelector('[data-mark-read]');
+            if (rBtn) rBtn.remove();
+            renderSummary();
+          }
+          if (ui.viewMode === 'edit') autoResizeAllNotes();
+        }
+      });
+    });
+    container.querySelectorAll('.eb-ver-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const gKey = tab.dataset.verKey;
+        const ver = tab.dataset.verK;
+        sentenceActiveVer.set(gKey, ver);
+        const card = tab.closest('.eb-sent-card');
+        if (!card) return;
+        card.querySelectorAll('.eb-ver-tab').forEach(x => x.classList.toggle('active', x.dataset.verK === ver));
+        card.querySelectorAll('.eb-ver-panel').forEach(p => p.classList.toggle('is-shown', p.dataset.verPanel === `${gKey}|${ver}`));
+      });
     });
   }
 
-  function ensureQuickQueue(qualifyingGroups, forceReset = false) {
-    const sig = `${ui.quickThreshold}:${qualifyingGroups.map(g => g.key).sort().join('|')}`;
-    if (forceReset || sig !== quickQueueSignature) {
-      // Only rebuild if threshold changed or force reset — keep rated items inside active session!
-      const thrChanged = !quickQueueSignature.startsWith(`${ui.quickThreshold}:`);
-      if (forceReset || thrChanged || !quickQueueKeys.length) {
-        quickQueueKeys = qualifyingGroups.map(g => g.key);
-        quickIdx = 0;
-        quickRevealed = false;
-      }
-      quickQueueSignature = sig;
-    }
-    if (quickIdx >= quickQueueKeys.length) quickIdx = Math.max(0, quickQueueKeys.length - 1);
+  function hasActiveUsageFilters() {
+    const kwEl = document.getElementById('usage-search');
+    const kw = kwEl ? kwEl.value.trim() : '';
+    return usageCatFilter !== 'ALL' || usageSrsFilter !== 'all' || usageStarOnly || usageSevFilter !== 'ALL' || usageUnitFilter !== 'ALL' || kw.length > 0;
   }
 
+  function resetUsageFilters() {
+    usageCatFilter = 'ALL';
+    usageSrsFilter = 'all';
+    usageStarOnly = false;
+    usageSevFilter = 'ALL';
+    usageUnitFilter = 'ALL';
+    clearStabilityLocks();
+    const kwEl = document.getElementById('usage-search');
+    if (kwEl) kwEl.value = '';
+    const sevEl = document.getElementById('eb-sev-filter');
+    if (sevEl) sevEl.value = 'ALL';
+    const unitEl = document.getElementById('eb-unit-filter');
+    if (unitEl) unitEl.value = 'ALL';
+    syncSrsChipUI();
+    renderUsageNotebook();
+  }
+
+  /* -------------------------------------------------------------------
+     Render Quick Review Tab (#panel-quick — qualified mastered sentences)
+     ------------------------------------------------------------------- */
   function renderQuickReview() {
     ensureEnhancedDOM();
     const bridge = B();
-    if (!bridge) return;
+    const panel = document.getElementById('panel-quick');
+    if (!bridge || !panel) return;
     const state = bridge.getState();
-    ensureUiState(state);
+    const now = Date.now();
+    const threshold = ui.quickThreshold || 'all_done';
+    const layout = ui.quickLayout || 'card';
 
-    const allUsages = (state.usages || []).map(normalizeUsageItem);
-    const allGroups = buildSentenceGroups(allUsages, state, 'recent');
-
-    const cntMap = {
-      all_done: getQuickGroups(allGroups, 'all_done').length,
-      no_hard:  getQuickGroups(allGroups, 'no_hard').length,
-      due_done: getQuickGroups(allGroups, 'due_done').length,
-      starred:  getQuickGroups(allGroups, 'starred').length
-    };
-    const lblMap = {
-      all_done: '全句已精通',
-      no_hard:  '無「還不熟」',
-      due_done: '達標且到期',
-      starred:  '★ 星號句'
-    };
-
-    document.querySelectorAll('#eb-quick-thresholds .chip').forEach(c => {
-      const k = c.dataset.qthr;
-      c.classList.toggle('active', k === ui.quickThreshold);
-      c.textContent = `${lblMap[k]} (${cntMap[k]})`;
-    });
-
-    const btnCard = document.getElementById('btn-eb-quick-card');
-    const btnList = document.getElementById('btn-eb-quick-list');
-    const btnShuf = document.getElementById('btn-eb-quick-shuffle');
-    if (btnCard) btnCard.classList.toggle('btn-primary', ui.quickDisplay === 'card');
-    if (btnList) btnList.classList.toggle('btn-primary', ui.quickDisplay === 'list');
-    if (btnShuf) btnShuf.style.display = ui.quickDisplay === 'card' ? 'inline-flex' : 'none';
-
-    const qualifying = getQuickGroups(allGroups, ui.quickThreshold);
-    const groupByKey = new Map(allGroups.map(g => [g.key, g]));
-    ensureQuickQueue(qualifying, false);
-
-    const subinfo = document.getElementById('eb-quick-subinfo');
-    const stage = document.getElementById('eb-quick-stage');
-    if (!stage) return;
-
-    if (!qualifying.length) {
-      if (subinfo) subinfo.textContent = '';
-      const altKey = ['no_hard', 'starred', 'due_done', 'all_done'].find(k => k !== ui.quickThreshold && cntMap[k] > 0);
-      stage.innerHTML = `
-        <div class="card eb-quick-empty">
-          <p style="margin:0 0 8px; font-weight:700;">目前沒有符合「${lblMap[ui.quickThreshold]}」的句子</p>
-          <p class="muted" style="margin:0 0 12px; font-size:0.84rem;">
-            ${ui.quickThreshold === 'all_done'
-              ? '當一個句子裡的所有用法錯題都標記為「已精通」後，就會自動出現在這裡供考前保溫！'
-              : ui.quickThreshold === 'starred'
-                ? '在用法錯題或句子卡片上點 ☆ 即可將重點句子收進星號複習區。'
-                : '可先切換其他門檻繼續快刷。'}
-          </p>
-          ${altKey ? `<button type="button" class="btn btn-primary btn-sm" id="btn-eb-q-alt">改刷「${lblMap[altKey]}」(${cntMap[altKey]} 句)</button>` : ''}
-        </div>`;
-      stage.querySelector('#btn-eb-q-alt')?.addEventListener('click', () => {
-        ui.quickThreshold = altKey;
-        saveUiState();
-        quickQueueKeys = [];
-        renderQuickReview();
-      });
-      syncAllUnreadDots(state);
-      return;
-    }
-
-    if (ui.quickDisplay === 'list') {
-      if (subinfo) {
-        subinfo.innerHTML = `<span>共 <strong>${qualifying.length}</strong> 句達標（快速掃讀）</span>
-          <button type="button" class="eb-meta-link" id="btn-eb-q-toggle-all">${quickRevealListAll ? '全部遮蓋' : '全部揭曉'}</button>`;
-        subinfo.querySelector('#btn-eb-q-toggle-all')?.addEventListener('click', () => {
-          quickRevealListAll = !quickRevealListAll;
-          renderQuickReview();
-        });
+    let groups = getQuickReviewGroups(state, { threshold, starOnly: quickStarOnly, now });
+    // Keep stable session queue order in card mode so grading a sentence doesn't jump mid-session
+    if (layout === 'card') {
+      if (!quickSessionOrder.length && groups.length) {
+        quickSessionOrder = groups.map(g => g.key);
       }
-      stage.innerHTML = `<div class="eb-qlist">${qualifying.map((g, idx) => {
-        const log = g.logs[0];
-        const bestAns = log?.polished || log?.refAnswer || log?.corrected || '';
-        const starred = isSentStarred(g.key);
-        const errsInline = g.orderedErrors.map(e => {
-          if (e.kind === 'usage') {
-            return `<span class="eb-qchip"><b>${e.num}</b> ${esc(e.item.wrongPhrase || '漏')} → <em>${esc(e.item.rightPhrase || '')}</em></span>`;
-          }
-          return `<span class="eb-qchip is-typo"><b>${e.num}</b> <s>${esc(e.item.wrong || '')}</s> → <em>${esc(e.item.correct || '')}</em></span>`;
-        }).join('');
-        return `
-          <div class="card eb-qlist-item">
-            <div class="eb-qlist-top">
-              <span class="eb-qlist-idx">${idx + 1}</span>
-              <button type="button" class="eb-star-btn eb-star-sm ${starred ? 'is-starred' : ''}" data-qs-star="${esc(g.key)}" title="標記星號">${starred ? '★' : '☆'}</button>
-              <span class="eb-qlist-zh">${esc(g.zh)}</span>
-              <button type="button" class="eb-mini-act eb-mini-practice" data-qs-practice="${esc(g.zh)}">重練</button>
-            </div>
-            ${bestAns ? `<div class="eb-qlist-ans ${quickRevealListAll ? 'revealed' : 'is-masked'}" data-reveal>${esc(bestAns)}</div>` : ''}
-            <div class="eb-qlist-errs">${errsInline}</div>
-          </div>`;
-      }).join('')}</div>`;
-      stage.querySelectorAll('[data-reveal]').forEach(el => el.addEventListener('click', () => el.classList.toggle('revealed')));
-      stage.querySelectorAll('[data-qs-star]').forEach(btn => btn.addEventListener('click', () => {
-        toggleSentStar(btn.dataset.qsStar);
-        renderQuickReview();
-      }));
-      stage.querySelectorAll('[data-qs-practice]').forEach(btn => btn.addEventListener('click', () => {
-        const zh = btn.dataset.qsPractice;
-        const q = (state.questions || []).find(item => normZhKey(item.zh) === normZhKey(zh));
-        if (q && typeof bridge.practiceQuestion === 'function') bridge.practiceQuestion(q.id);
-        else bridge.showToast('可至「練功房」搜尋此題進行重練');
-      }));
-      syncAllUnreadDots(state);
-      return;
+      const map = new Map(groups.map(g => [g.key, g]));
+      const ordered = [];
+      quickSessionOrder.forEach(k => { if (map.has(k)) ordered.push(map.get(k)); });
+      groups.forEach(g => { if (!quickSessionOrder.includes(g.key)) ordered.push(g); });
+      groups = ordered;
     }
 
-    // Single-Card Quick Flash Mode
-    const queue = quickQueueKeys.map(k => groupByKey.get(k)).filter(Boolean);
-    if (!queue.length) {
-      ensureQuickQueue(qualifying, true);
-      return renderQuickReview();
-    }
-    if (quickIdx >= queue.length) quickIdx = 0;
-    const g = queue[quickIdx];
-    const starred = isSentStarred(g.key);
-    const activeVer = sentenceActiveVer.get(g.key) || 'corrected';
-    const ranges = g.orderedErrors.map(e => e.range).filter(Boolean);
-    const origHtml = g.originalText ? highlightMultiHtml(g.originalText, ranges) : '<span class="muted">（無原始作答）</span>';
-    const progPct = Math.round(((quickIdx + 1) / queue.length) * 100);
+    const totalAllDone = getQuickReviewGroups(state, { threshold: 'all_done', starOnly: false, now }).length;
+    const totalNoHard = getQuickReviewGroups(state, { threshold: 'no_hard', starOnly: false, now }).length;
+    const totalDoneDue = getQuickReviewGroups(state, { threshold: 'done_due', starOnly: false, now }).length;
 
-    if (subinfo) {
-      subinfo.innerHTML = `<span>第 <strong>${quickIdx + 1}</strong> / ${queue.length} 句</span><span class="eb-q-kbd">Space 翻面 · 1/2/3 判定 · ←/→ 換句 · S 星號</span>`;
-    }
-
-    stage.innerHTML = `
-      <div class="eb-q-prog"><div class="eb-q-prog-fill" style="width:${progPct}%"></div></div>
-      <div class="card eb-qcard">
-        <div class="eb-qcard-top">
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            ${isSentUnread(g) ? '<span class="eb-unread-dot" title="新批改未讀"></span>' : ''}
-            ${g.diff ? `<span class="badge badge-l${g.diff}">L${g.diff}</span>` : ''}
-            <span class="badge">${g.items.length} 個用法點${g.typos.length ? ` · ${g.typos.length} 拼字` : ''}</span>
-            ${g.dueCount > 0 ? `<span class="eb-due-pill">到期 ${g.dueCount}</span>` : ''}
+    const topControls = `
+      <div class="card eb-quick-bar">
+        <div class="eb-quick-bar-row">
+          <div class="scroll-row" id="eb-quick-thresh">
+            <button type="button" class="chip ${threshold === 'all_done' ? 'active' : ''}" data-qth="all_done">全句已精通 (${totalAllDone})</button>
+            <button type="button" class="chip ${threshold === 'no_hard' ? 'active' : ''}" data-qth="no_hard">無「還不熟」 (${totalNoHard})</button>
+            <button type="button" class="chip ${threshold === 'done_due' ? 'active' : ''}" data-qth="done_due">達標且到期 (${totalDoneDue})</button>
+            <button type="button" class="chip eb-chip-star ${quickStarOnly ? 'active' : ''}" id="btn-eb-quick-star">★ 星號</button>
           </div>
-          <button type="button" class="eb-star-btn ${starred ? 'is-starred' : ''}" id="btn-eb-q-star" title="標記星號（快捷鍵 S）">${starred ? '★' : '☆'}</button>
-        </div>
-        <div class="eb-qcard-zh">${esc(g.zh)}</div>
-        ${!quickRevealed ? `
-          <button type="button" class="btn btn-primary eb-qcard-reveal" id="btn-eb-q-reveal">顯示原句與解答（Space）</button>
-        ` : `
-          <div class="eb-qcard-back">
-            <div class="eb-sent-orig">${origHtml}</div>
-            ${buildVersionTabsHtml(g, activeVer, false)}
-            <div class="eb-qcard-errs">
-              ${g.orderedErrors.map(e => {
-                if (e.kind === 'usage') {
-                  return `<div class="eb-qerr-row"><span class="eb-err-num">${e.num}</span><span class="eb-cmp-cat">${esc(e.item.category || '')}</span><s class="eb-tc-wrong">${esc(e.item.wrongPhrase || '漏譯')}</s><span class="err-arrow">→</span><strong class="eb-tc-right">${esc(e.item.rightPhrase || '')}</strong></div>`;
-                }
-                return `<div class="eb-qerr-row"><span class="eb-err-num is-typo">${e.num}</span>${renderDiffBadgeHtml(e.item.correct, e.item.key || '', false)}<s class="eb-tc-wrong">${esc(e.item.wrong || '')}</s><span class="err-arrow">→</span><strong class="eb-tc-right">${esc(e.item.correct || '')}</strong></div>`;
-              }).join('')}
-            </div>
-            <div class="eb-qrate-row">
-              <button type="button" class="eb-qrate q-hard" data-qrate="hard"><strong>1 還是卡住</strong><small>退回 1 天</small></button>
-              <button type="button" class="eb-qrate q-mid" data-qrate="mid"><strong>2 有點生疏</strong><small>3 天保溫</small></button>
-              <button type="button" class="eb-qrate q-done" data-qrate="done"><strong>3 完全反射</strong><small>拉長間隔</small></button>
-            </div>
+          <div class="eb-quick-layout-tog">
+            <button type="button" class="eb-toolbar-btn ${layout === 'card' ? 'active' : ''}" data-qlay="card">單句卡</button>
+            <button type="button" class="eb-toolbar-btn ${layout === 'list' ? 'active' : ''}" data-qlay="list">列表快覽</button>
           </div>
-        `}
-        <div class="eb-qcard-nav">
-          <button type="button" class="btn btn-sm" id="btn-eb-q-prev" ${queue.length <= 1 ? 'disabled' : ''}>← 上一句</button>
-          <button type="button" class="btn btn-sm" id="btn-eb-q-practice">練功房重練</button>
-          <button type="button" class="btn btn-sm" id="btn-eb-q-next" ${queue.length <= 1 ? 'disabled' : ''}>下一句 →</button>
         </div>
       </div>`;
 
-    stage.querySelector('#btn-eb-q-star')?.addEventListener('click', () => {
-      toggleSentStar(g.key);
-      renderQuickReview();
-    });
-    stage.querySelector('#btn-eb-q-reveal')?.addEventListener('click', () => {
-      quickRevealed = true;
-      renderQuickReview();
-    });
-    stage.querySelectorAll('.eb-ver-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        sentenceActiveVer.set(btn.dataset.skey, btn.dataset.ver);
+    if (!groups.length) {
+      const hintMsg = quickStarOnly
+        ? '目前沒有符合條件且已打星號的句子，可取消「★ 星號」或放寬門檻。'
+        : threshold === 'done_due'
+          ? '目前沒有「已精通且今日到期」的保溫句，切到「全句已精通」可自由快刷。'
+          : '目前尚無達標句子。先到「用法／文法」將整句所有錯點標記為「已精通」，就會自動出現在這裡！';
+      panel.innerHTML = topControls + `
+        <div class="eb-empty">
+          <p class="muted" style="margin:0;">${hintMsg}</p>
+          <div class="btn-row" style="justify-content:center; margin-top:4px;">
+            ${threshold !== 'no_hard' ? '<button type="button" class="btn btn-sm btn-soft" id="eb-q-loosen">改看「無『還不熟』」</button>' : ''}
+            <button type="button" class="btn btn-sm" id="eb-q-back-usage">回用法錯題本</button>
+          </div>
+        </div>`;
+      bindQuickHeaderEvents(panel);
+      const lo = panel.querySelector('#eb-q-loosen');
+      if (lo) lo.addEventListener('click', () => {
+        ui.quickThreshold = 'no_hard';
+        saveUiState();
+        quickSessionOrder = [];
+        quickIdx = 0;
+        quickRevealed = false;
         renderQuickReview();
       });
-    });
-    stage.querySelectorAll('[data-speak]').forEach(btn => {
-      btn.addEventListener('click', () => bridge.speakText(btn.dataset.speak));
-    });
-    stage.querySelectorAll('[data-qrate]').forEach(btn => {
-      btn.addEventListener('click', () => rateQuickSentence(g, btn.dataset.qrate, queue.length));
-    });
-    stage.querySelector('#btn-eb-q-prev')?.addEventListener('click', () => {
-      quickIdx = (quickIdx - 1 + queue.length) % queue.length;
-      quickRevealed = false;
-      renderQuickReview();
-    });
-    stage.querySelector('#btn-eb-q-next')?.addEventListener('click', () => {
-      quickIdx = (quickIdx + 1) % queue.length;
-      quickRevealed = false;
-      renderQuickReview();
-    });
-    stage.querySelector('#btn-eb-q-practice')?.addEventListener('click', () => {
-      markSentenceRead(g.key, Date.now());
-      const q = (state.questions || []).find(item => normZhKey(item.zh) === g.key);
-      if (q && typeof bridge.practiceQuestion === 'function') bridge.practiceQuestion(q.id);
-      else bridge.showToast('可至「練功房」搜尋此題進行重練');
-    });
-
-    syncAllUnreadDots(state);
-  }
-
-  function rateQuickSentence(g, level, queueLen) {
-    const bridge = B();
-    if (!bridge || !g) return;
-    const prevSnaps = g.items.map(u => ({ u, snap: snapshotUsage(u) }));
-    const prevRead = ui.sentReadMap[g.key] || 0;
-    const prevIdx = quickIdx;
-
-    markSentenceRead(g.key, Date.now());
-    g.items.forEach(u => applySrsUpdate(u, level, false, false));
-    bridge.commitSave();
-
-    const lbl = level === 'hard' ? '還是卡住（退回1天）' : level === 'mid' ? '有點生疏（3天）' : '完全反射（拉長間隔）';
-    showUndo(`整句判定為「${lbl}」`, () => {
-      prevSnaps.forEach(({ u, snap }) => Object.assign(u, snap));
-      if (prevRead) ui.sentReadMap[g.key] = prevRead;
-      else delete ui.sentReadMap[g.key];
-      saveUiState();
-      quickIdx = prevIdx;
-    });
-
-    quickIdx = (quickIdx + 1) % Math.max(1, queueLen);
-    quickRevealed = false;
-    renderQuickReview();
-    renderSummary();
-  }
-
-  /* -------------------------------------------------------------------
-     Typo Leaderboard (Difficulty Grading L1–L3 + Stars + Red Dots + Undo)
-     ------------------------------------------------------------------- */
-  function renderTypoBoard(anchor = null) {
-    ensureEnhancedDOM();
-    const bridge = B();
-    if (!bridge) return;
-    const state = bridge.getState();
-    ensureUiState(state);
-
-    const searchEl = document.getElementById('eb-typo-search');
-    const clearBtn = document.getElementById('btn-eb-typo-clear');
-    const kw = searchEl ? searchEl.value.trim().toLowerCase() : '';
-    if (clearBtn) clearBtn.classList.toggle('show', kw.length > 0);
-
-    const stats = syncAllUnreadDots(state);
-    const typoLogTsMap = stats ? stats.typoLogTsMap : new Map();
-
-    const allTypoEntries = Object.entries(state.typos || {}).map(([key, t]) => {
-      const norm = normalizeTypoItem(t);
-      const diffInfo = inferTypoDifficulty(norm.correct, key);
-      return {
-        key,
-        ...norm,
-        diffLevel: diffInfo.level,
-        diffManual: diffInfo.manual,
-        starred: isTypoStarred(key),
-        unread: isTypoUnread(key, typoLogTsMap)
-      };
-    });
-
-    // Difficulty distribution counts (based on danger/cleared tab filter before diff filter)
-    const poolByStatus = allTypoEntries.filter(t => {
-      if (typoFilter === 'danger' && t.status === 'cleared') return false;
-      if (typoFilter === 'cleared' && t.status !== 'cleared') return false;
-      if (typoFilter === 'star' && !t.starred) return false;
-      return true;
-    });
-    const d1Cnt = poolByStatus.filter(t => t.diffLevel === 1).length;
-    const d2Cnt = poolByStatus.filter(t => t.diffLevel === 2).length;
-    const d3Cnt = poolByStatus.filter(t => t.diffLevel === 3).length;
-
-    const metaStrip = document.getElementById('eb-typo-meta');
-    if (metaStrip) {
-      const readBtn = (stats && stats.unreadTypos > 0)
-        ? `<button type="button" class="eb-meta-link is-dot" id="btn-eb-mark-typo-read">標記本頁已讀 (${stats.unreadTypos})</button>` : '';
-      metaStrip.innerHTML = `
-        <span class="eb-diff-dist">
-          <button type="button" class="eb-diff-stat diff-1 ${typoDiffFilter === '1' ? 'is-active' : ''}" data-qd="1">L1 基礎 ${d1Cnt}</button>
-          <button type="button" class="eb-diff-stat diff-2 ${typoDiffFilter === '2' ? 'is-active' : ''}" data-qd="2">L2 進階 ${d2Cnt}</button>
-          <button type="button" class="eb-diff-stat diff-3 ${typoDiffFilter === '3' ? 'is-active' : ''}" data-qd="3">L3 高難 ${d3Cnt}</button>
-        </span>
-        <span class="eb-meta-acts">${readBtn}</span>`;
-      metaStrip.querySelectorAll('[data-qd]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const val = btn.dataset.qd;
-          typoDiffFilter = (typoDiffFilter === val) ? 'all' : val;
-          const sel = document.getElementById('eb-typo-diff-filter');
-          if (sel) sel.value = typoDiffFilter;
-          renderTypoBoard();
-        });
-      });
-      metaStrip.querySelector('#btn-eb-mark-typo-read')?.addEventListener('click', () => {
-        const prevSeen = ui.typoSeenAt;
-        const prevMap = { ...ui.typoReadMap };
-        ui.typoSeenAt = Date.now();
-        saveUiState();
-        showUndo('已標記拼字地雷榜為已讀', () => {
-          ui.typoSeenAt = prevSeen;
-          ui.typoReadMap = prevMap;
-          saveUiState();
-        });
-        renderTypoBoard();
-      });
-    }
-
-    const items = poolByStatus.filter(t => {
-      if (typoDiffFilter !== 'all' && String(t.diffLevel) !== typoDiffFilter) return false;
-      if (kw) {
-        const wf = Object.keys(t.wrongForms || {}).join(' ');
-        const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
-        const hay = `${t.correct} ${wf} ${t.meaning || ''} ${meta.meaning || ''} ${t.pos || ''} ${meta.pos || ''} ${t.context || ''} ${t.note || ''}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-      return true;
-    });
-
-    items.sort((a, b) => {
-      if (typoSort === 'diff_desc') return (b.diffLevel - a.diffLevel) || (b.totalMistakes - a.totalMistakes);
-      if (typoSort === 'diff_asc')  return (a.diffLevel - b.diffLevel) || (b.totalMistakes - a.totalMistakes);
-      if (typoSort === 'star')      return ((b.starred ? 1 : 0) - (a.starred ? 1 : 0)) || (b.totalMistakes - a.totalMistakes);
-      if (typoSort === 'recent')    return (b.updatedAt || 0) - (a.updatedAt || 0);
-      if (typoSort === 'alpha')     return String(a.correct).localeCompare(String(b.correct));
-      if (typoSort === 'streak')    return (b.correctStreak - a.correctStreak) || (b.totalMistakes - a.totalMistakes);
-      return (b.totalMistakes - a.totalMistakes) || ((b.updatedAt || 0) - (a.updatedAt || 0));
-    });
-
-    const listEl = document.getElementById('typo-list');
-    if (!listEl) return;
-
-    if (!items.length) {
-      listEl.innerHTML = '<div class="eb-empty"><p class="muted" style="margin:0;">目前沒有符合條件的拼字地雷紀錄。</p></div>';
+      const bk = panel.querySelector('#eb-q-back-usage');
+      if (bk) bk.addEventListener('click', () => switchErrTab('usage'));
       renderSummary();
       return;
     }
 
-    listEl.innerHTML = items.map(t => {
-      const streak = Math.min(2, t.correctStreak || 0);
-      const isCleared = t.status === 'cleared';
-      const wfEntries = Object.entries(t.wrongForms || {}).sort((a, b) => b[1] - a[1]);
-      const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
-      return `
-        <div class="err-card eb-typo-card ${isCleared ? 'is-cleared' : ''} ${t.unread ? 'is-unread' : ''}" data-tkey="${esc(t.key)}">
-          <div class="eb-card-top">
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
-              ${t.unread ? '<span class="eb-unread-dot" title="新匯入拼字錯誤"></span>' : ''}
-              <button type="button" class="eb-star-btn eb-star-sm ${t.starred ? 'is-starred' : ''}" data-t-star="${esc(t.key)}" title="標記重點拼字（獨立於解除狀態）">${t.starred ? '★' : '☆'}</button>
-              ${renderDiffBadgeHtml(t.correct, t.key, true)}
-              <span class="eb-typo-word">${esc(t.correct)}</span>
-              <button type="button" class="speaker-btn eb-spk-sm" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
-              <span class="badge ${isCleared ? 'badge-l1' : 'badge-l3'}">${isCleared ? '已解除' : `×${t.totalMistakes}`}</span>
-              <span class="eb-streak-dots" title="連對 2 次即解除地雷">
-                <i class="eb-streak-dot ${streak >= 1 ? 'filled' : ''}"></i>
-                <i class="eb-streak-dot ${streak >= 2 ? 'filled' : ''}"></i>
-                <span>${streak}/2</span>
-              </span>
+    if (layout === 'list') {
+      const listHtml = groups.map(g => {
+        const latestLog = g.logs[0] || null;
+        const ans = latestLog?.polished || latestLog?.corrected || g.question?.answer || '';
+        const sStarred = isSentenceStarred(g.key);
+        const { hl, ordered } = getOrderedMixedMarks(g);
+        const dueCnt = g.items.filter(x => isUsageDue(x, now)).length;
+        return `
+          <details class="eb-qlist-card" data-qlist-key="${esc(g.key)}" ${quickListOpenState.get(g.key) ? 'open' : ''}>
+            <summary class="eb-qlist-sum">
+              <div class="eb-qlist-top">
+                ${renderStarBtn('sentence', g.key, sStarred, 'is-mini')}
+                <span class="eb-qlist-zh">${esc(g.zh || '（手動項目）')}</span>
+              </div>
+              <div class="eb-qlist-badges">
+                ${g.unit ? `<span class="badge badge-topic">${esc(g.unit)}</span>` : ''}
+                ${dueCnt ? `<span class="eb-badge-due is-due">保溫到期 ${dueCnt}</span>` : '<span class="eb-badge-due due-later">穩固中</span>'}
+                <span class="faint">${g.items.length} 點</span>
+              </div>
+            </summary>
+            <div class="eb-qlist-body">
+              ${hl.html ? `<div class="eb-ctx-sentence">${hl.html}</div>` : ''}
+              ${ans ? `
+                <div class="strip-right" style="cursor:default;">
+                  <span class="right-text">${esc(ans)}</span>
+                  <button type="button" class="speaker-btn" data-speak="${esc(ans)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+                </div>` : ''}
+              <div class="eb-sub-list">
+                ${ordered.map((entry, i) => {
+                  const num = entry.pos ? entry.pos.num : (i + 1);
+                  if (entry.kind === 'usage') {
+                    const u = entry.item;
+                    return `<div class="eb-compact-pair is-row">
+                      <span class="eb-num-dot is-usage">${num}</span>
+                      ${renderStarBtn('usage', u.id, isUsageStarred(u.id), 'is-mini')}
+                      ${u.snippet ? `<span class="eb-cp-wrong">${esc(u.snippet)}</span><span class="eb-cp-arrow">→</span>` : ''}
+                      <span class="eb-cp-right"><span class="right-text">${esc(u.correction)}</span></span>
+                    </div>`;
+                  }
+                  return renderTypoChipHtml(entry.item, num, !!entry.pos, g.userAnswer, { hideUnmatched: true });
+                }).join('')}
+              </div>
+              ${g.question ? `<div class="btn-row" style="justify-content:flex-end; margin-top:4px;"><button type="button" class="eb-icon-btn eb-btn-retry" data-retry-q="${esc(g.question.id)}" data-retry-zh="${esc(g.zh)}">回練習室重練</button></div>` : ''}
             </div>
-            <div class="eb-card-btns">
-              ${isCleared
-                ? `<button type="button" class="eb-icon-btn eb-btn-plus" data-t-toggle="${esc(t.key)}" title="放回危險區">重練</button>`
-                : `<button type="button" class="eb-icon-btn eb-btn-plus" data-t-plus="${esc(t.key)}" title="錯次 +1">+1</button>
-                   <button type="button" class="eb-icon-btn eb-btn-ok" data-t-toggle="${esc(t.key)}" title="標記已解除">解除</button>`}
-              <button type="button" class="eb-icon-btn" data-t-edit="${esc(t.key)}" title="編輯拼字地雷">編</button>
-              <button type="button" class="eb-icon-btn eb-btn-del" data-del-t="${esc(t.key)}" title="刪除">刪</button>
+          </details>`;
+      }).join('');
+      panel.innerHTML = topControls + `<div class="eb-qlist-wrap">${listHtml}</div>`;
+      bindQuickHeaderEvents(panel);
+      panel.querySelectorAll('.eb-qlist-card').forEach(d => d.addEventListener('toggle', () => quickListOpenState.set(d.dataset.qlistKey, d.open)));
+      bindStarAndTypoMiniEvents(panel, sel => {
+        const sc = document.getElementById('main-scroll');
+        const prev = sc ? sc.scrollTop : 0;
+        renderQuickReview();
+        if (sc) sc.scrollTop = prev;
+      });
+      panel.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', ev => {
+        ev.stopPropagation();
+        bridge.speakText(b.dataset.speak);
+      }));
+      panel.querySelectorAll('.eb-btn-retry').forEach(b => b.addEventListener('click', () => {
+        if (bridge.jumpToQuestion) bridge.jumpToQuestion(b.dataset.retryQ, { zh: b.dataset.retryZh, clearDraft: true });
+      }));
+      renderSummary();
+      return;
+    }
+
+    // Card mode
+    if (quickIdx >= groups.length) {
+      panel.innerHTML = topControls + `
+        <div class="card eb-quick-done">
+          <div class="eb-qd-title">本輪快速複習完成！</div>
+          <div class="muted" style="font-size:0.86rem;">共刷過 <strong>${quickStats.reviewed}</strong> 句｜完全反射 ${quickStats.mastered} · 順手保溫 ${quickStats.warm} · 退回重練 ${quickStats.stuck}</div>
+          <div class="btn-row" style="justify-content:center; margin-top:10px;">
+            <button type="button" class="btn btn-primary" id="eb-q-restart">再刷一輪</button>
+            <button type="button" class="btn" id="eb-q-to-list">切換列表快覽</button>
+          </div>
+        </div>`;
+      bindQuickHeaderEvents(panel);
+      panel.querySelector('#eb-q-restart').addEventListener('click', () => {
+        quickSessionOrder = [];
+        quickIdx = 0;
+        quickRevealed = false;
+        quickStats = { reviewed: 0, stuck: 0, warm: 0, mastered: 0 };
+        renderQuickReview();
+      });
+      panel.querySelector('#eb-q-to-list').addEventListener('click', () => {
+        ui.quickLayout = 'list';
+        saveUiState();
+        renderQuickReview();
+      });
+      renderSummary();
+      return;
+    }
+
+    const g = groups[quickIdx];
+    const lv = (g.question && bridge.calcDifficulty) ? bridge.calcDifficulty(g.question) : 0;
+    const latestLog = g.logs[0] || null;
+    const bestAns = latestLog?.polished || latestLog?.corrected || g.question?.answer || '';
+    const refAns = g.question?.answer || '';
+    const sStarred = isSentenceStarred(g.key);
+    const { hl, ordered } = getOrderedMixedMarks(g);
+    const nextDoneIv = computeIntervalDays('done', (g.items[0]?.reviewCount || 0) + 1);
+
+    panel.innerHTML = topControls + `
+      <div class="card eb-quick-card">
+        <div class="eb-quick-prog">
+          <span>進度 <strong>${quickIdx + 1}</strong> / ${groups.length}</span>
+          <span class="faint eb-kbd-hint">Space 翻面 · 1/2/3 評分 · ←/→ 換句</span>
+        </div>
+        <div class="eb-quick-head">
+          <div class="eb-badges">
+            ${renderStarBtn('sentence', g.key, sStarred)}
+            ${lv ? `<span class="badge badge-l${lv}">L${lv}</span>` : ''}
+            ${g.unit ? `<span class="badge badge-topic">${esc(g.unit)}</span>` : ''}
+            <span class="eb-err-count">${g.items.length} 用法點${g.typos.length ? ` · ${g.typos.length} 拼字` : ''}</span>
+          </div>
+          ${g.question ? `<button type="button" class="eb-icon-btn eb-btn-retry" data-retry-q="${esc(g.question.id)}" data-retry-zh="${esc(g.zh)}">重練此句</button>` : ''}
+        </div>
+        <div class="eb-quick-zh">${esc(g.zh || '（手動新增項目）')}</div>
+
+        ${quickRevealed ? `
+          <div class="eb-quick-answer">
+            ${hl.html ? `<div class="eb-sent-orig"><span class="eb-sec-label">當時作答</span><div class="eb-ctx-sentence">${hl.html}</div></div>` : ''}
+            ${bestAns ? `
+              <div class="strip-right" style="cursor:default;">
+                <span class="right-text">${esc(bestAns)}</span>
+                <button type="button" class="speaker-btn" data-speak="${esc(bestAns)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+              </div>` : ''}
+            ${(refAns && refAns !== bestAns) ? `<div class="eb-quick-ref"><span class="faint">參考答案：</span>${esc(refAns)}</div>` : ''}
+            <div class="eb-sub-list">
+              ${ordered.map((entry, i) => {
+                const num = entry.pos ? entry.pos.num : (i + 1);
+                if (entry.kind === 'usage') {
+                  const u = entry.item;
+                  return `<div class="eb-compact-pair is-row">
+                    <span class="eb-num-dot is-usage">${num}</span>
+                    ${renderStarBtn('usage', u.id, isUsageStarred(u.id), 'is-mini')}
+                    <span class="badge badge-grammar">${esc(u.category || '其他')}</span>
+                    ${u.snippet ? `<span class="eb-cp-wrong">${esc(u.snippet)}</span><span class="eb-cp-arrow">→</span>` : ''}
+                    <span class="eb-cp-right"><span class="right-text">${esc(u.correction)}</span></span>
+                  </div>`;
+                }
+                return renderTypoChipHtml(entry.item, num, !!entry.pos, g.userAnswer, { hideUnmatched: true });
+              }).join('')}
             </div>
           </div>
-          ${wfEntries.length ? `
-            <div class="eb-wrong-forms">
-              ${wfEntries.map(([w, c]) => `<span class="eb-wrong-chip"><s>${esc(w)}</s><span class="eb-wf-cnt">×${c}</span></span>`).join('')}
-            </div>` : ''}
-          ${(meta.meaning || meta.pos) ? `<div class="eb-typo-meaning">${meta.pos ? `<span class="badge badge-grammar" style="padding:1px 6px; font-size:0.7rem;">${esc(meta.pos)}</span>` : ''}${meta.meaning ? `<span>${esc(meta.meaning)}</span>` : ''}</div>` : ''}
-          ${t.context ? `<div class="muted" style="margin-top:4px; font-size:0.78rem;">語境：${esc(t.context)}</div>` : ''}
-          ${t.note ? `<div class="muted" style="margin-top:2px; font-size:0.78rem;">提醒：${esc(t.note)}</div>` : ''}
-        </div>`;
-    }).join('');
+          <div class="eb-quick-grade">
+            <button type="button" class="btn btn-danger" data-qgrade="hard"><span>1 還是卡住</span><span class="eb-sub-iv">退回 1 天後</span></button>
+            <button type="button" class="btn btn-amber" data-qgrade="mid"><span>2 順手保溫</span><span class="eb-sub-iv">3 天後再看</span></button>
+            <button type="button" class="btn btn-primary" data-qgrade="done"><span>3 完全反射</span><span class="eb-sub-iv">拉長至 ${nextDoneIv} 天</span></button>
+          </div>
+        ` : `
+          <button type="button" class="btn btn-soft eb-quick-reveal-btn" id="eb-q-reveal">翻開原句與正解（Space）</button>
+        `}
 
-    listEl.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => bridge.speakText(b.dataset.speak)));
-    listEl.querySelectorAll('[data-t-star]').forEach(b => b.addEventListener('click', () => {
-      const anchor = captureAnchor(b);
-      toggleTypoStar(b.dataset.tStar);
-      renderTypoBoard(anchor);
+        <div class="eb-quick-nav">
+          <button type="button" class="btn btn-sm" id="eb-q-prev" ${quickIdx <= 0 ? 'disabled' : ''}>← 上一句</button>
+          <button type="button" class="btn btn-sm" id="eb-q-next">${quickIdx >= groups.length - 1 ? '完成本輪' : '下一句 →'}</button>
+        </div>
+      </div>`;
+
+    bindQuickHeaderEvents(panel);
+    bindStarAndTypoMiniEvents(panel, () => renderQuickReview());
+    const rev = panel.querySelector('#eb-q-reveal');
+    if (rev) rev.addEventListener('click', () => { quickRevealed = true; renderQuickReview(); });
+    const prev = panel.querySelector('#eb-q-prev');
+    if (prev) prev.addEventListener('click', () => { if (quickIdx > 0) { quickIdx--; quickRevealed = false; renderQuickReview(); } });
+    const nxt = panel.querySelector('#eb-q-next');
+    if (nxt) nxt.addEventListener('click', () => { quickIdx++; quickRevealed = false; renderQuickReview(); });
+    panel.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => bridge.speakText(b.dataset.speak)));
+    panel.querySelectorAll('.eb-btn-retry').forEach(b => b.addEventListener('click', () => {
+      if (bridge.jumpToQuestion) bridge.jumpToQuestion(b.dataset.retryQ, { zh: b.dataset.retryZh, clearDraft: true });
     }));
-    listEl.querySelectorAll('[data-t-diff]').forEach(b => b.addEventListener('click', () => {
-      const k = b.dataset.tDiff;
-      const cur = inferTypoDifficulty(k, k).level;
-      const next = cur === 1 ? 2 : cur === 2 ? 3 : 1;
-      const anchor = captureAnchor(b);
-      setTypoDifficulty(k, next);
-      bridge.showToast(`「${k}」難度設為 ${DIFF_META[next].short} ${DIFF_META[next].label}`);
-      renderTypoBoard(anchor);
-    }));
-    listEl.querySelectorAll('[data-t-plus]').forEach(b => b.addEventListener('click', () => {
-      const t = state.typos[b.dataset.tPlus];
-      if (!t) return;
-      const prev = snapshotTypo(t);
-      const anchor = captureAnchor(b);
-      t.totalMistakes = (Number(t.totalMistakes) || 0) + 1;
-      t.correctStreak = 0;
-      t.status = 'danger';
-      t.updatedAt = Date.now();
-      ui.typoReadMap[b.dataset.tPlus] = Date.now();
-      saveUiState();
-      bridge.commitSave();
-      showUndo(`「${t.correct}」錯次 +1（×${t.totalMistakes}）`, () => { Object.assign(t, prev); });
-      renderTypoBoard(anchor);
-    }));
-    listEl.querySelectorAll('[data-t-toggle]').forEach(b => b.addEventListener('click', () => {
-      const key = b.dataset.tToggle;
-      const t = state.typos[key];
-      if (!t) return;
-      const prev = snapshotTypo(t);
-      const anchor = captureAnchor(b);
-      ui.typoReadMap[key] = Date.now();
-      saveUiState();
-      if (t.status === 'cleared') {
-        t.status = 'danger';
-        t.correctStreak = 0;
-        showUndo(`已將「${t.correct}」放回危險區`, () => { Object.assign(t, prev); });
-      } else {
-        t.status = 'cleared';
-        t.correctStreak = 2;
-        t.lastReviewedAt = Date.now();
-        showUndo(`已解除「${t.correct}」地雷`, () => { Object.assign(t, prev); });
-      }
-      t.updatedAt = Date.now();
-      bridge.commitSave();
-      renderTypoBoard(anchor);
-    }));
-    listEl.querySelectorAll('[data-t-edit]').forEach(b => b.addEventListener('click', () => {
-      openTypoModal(b.dataset.tEdit);
-    }));
-    listEl.querySelectorAll('[data-del-t]').forEach(b => b.addEventListener('click', () => {
-      const key = b.dataset.delT;
-      const t = state.typos[key];
-      if (!t) return;
-      bridge.openModal('確認刪除拼字地雷？', `
-        <p class="muted" style="margin:0 0 10px;">確定要刪除單字「<strong>${esc(t.correct)}</strong>」嗎？</p>
-        <div class="btn-row" style="justify-content:flex-end;">
-          <button type="button" class="btn" id="eb-dt-no">取消</button>
-          <button type="button" class="btn btn-danger" id="eb-dt-ok">刪除</button>
-        </div>`, () => {
-        document.getElementById('eb-dt-no').addEventListener('click', bridge.closeModal);
-        document.getElementById('eb-dt-ok').addEventListener('click', () => {
-          const backupObj = { ...t };
-          delete state.typos[key];
-          bridge.commitSave();
-          bridge.closeModal();
-          showUndo(`已刪除「${backupObj.correct}」`, () => { state.typos[key] = backupObj; });
-          renderTypoBoard();
-        });
-      });
-    }));
+    panel.querySelectorAll('[data-qgrade]').forEach(btn => {
+      btn.addEventListener('click', () => gradeQuickGroup(g, btn.dataset.qgrade));
+    });
 
     renderSummary();
-    if (anchor) restoreAnchor(anchor);
   }
 
-  /* -------------------------------------------------------------------
-     Typo Modal (with Difficulty Override Select!)
-     ------------------------------------------------------------------- */
-  function openTypoModal(existingKey = null) {
+  function gradeQuickGroup(g, lv) {
     const bridge = B();
     const state = bridge.getState();
-    ensureUiState(state);
-    const existing = existingKey ? state.typos[existingKey] : null;
-    if (existingKey && !existing) return;
-    const isEdit = !!existing;
-    const wfDraft = existing ? { ...(existing.wrongForms || {}) } : {};
-    const autoDiff = existing ? inferTypoDifficulty(existing.correct, '').level : 1;
-    const manualDiffVal = (existingKey && ui.typoDiffMap[existingKey]) ? String(ui.typoDiffMap[existingKey]) : 'auto';
+    const prevList = g.items.map(u => ({
+      id: u.id,
+      snap: { srs: u.srs, reviewCount: u.reviewCount, lastReviewedAt: u.lastReviewedAt, nextReviewAt: u.nextReviewAt, updatedAt: u.updatedAt }
+    }));
+    g.items.forEach(u => applySrsUpdate(u, lv, false, false));
+    bridge.commitSave();
+    const prevIdx = quickIdx;
+    const prevStats = { ...quickStats };
+    quickStats.reviewed += 1;
+    if (lv === 'hard') quickStats.stuck += 1;
+    else if (lv === 'mid') quickStats.warm += 1;
+    else quickStats.mastered += 1;
+    quickIdx += 1;
+    quickRevealed = false;
+    renderQuickReview();
 
-    bridge.openModal(isEdit ? '編輯拼字地雷' : '新增拼字地雷', `
-      <div class="field">
-        <label>正確拼法（必填）</label>
-        <input class="input" id="mt-c" style="font-family:var(--font-en);" value="${esc(existing?.correct || '')}" placeholder="例如：environment" />
-      </div>
-      <div class="eb-form-grid">
-        <div class="field">
-          <label>中文詞義（選填）</label>
-          <input class="input" id="mt-meaning" value="${esc(existing?.meaning || '')}" placeholder="例如：環境" />
-        </div>
-        <div class="field">
-          <label>詞性（選填）</label>
-          <input class="input" id="mt-pos" value="${esc(existing?.pos || '')}" placeholder="例如：n. / v. / adj." />
-        </div>
-      </div>
-      <div class="eb-form-grid">
-        <div class="field">
-          <label>${isEdit ? '補記常誤拼（選填）' : '常誤拼寫法（選填）'}</label>
-          <input class="input" id="mt-w" style="font-family:var(--font-en);" placeholder="例如：enviroment" />
-        </div>
-        <div class="field">
-          <label>拼字難度</label>
-          <select class="select" id="mt-diff">
-            <option value="auto" ${manualDiffVal === 'auto' ? 'selected' : ''}>自動推算${isEdit ? `（L${autoDiff} ${DIFF_META[autoDiff].label}）` : ''}</option>
-            <option value="1" ${manualDiffVal === '1' ? 'selected' : ''}>L1 基礎</option>
-            <option value="2" ${manualDiffVal === '2' ? 'selected' : ''}>L2 進階</option>
-            <option value="3" ${manualDiffVal === '3' ? 'selected' : ''}>L3 高難</option>
-          </select>
-        </div>
-      </div>
-      ${isEdit && Object.keys(wfDraft).length ? `
-      <div class="field">
-        <label>已記錄的錯誤拼法（點 × 移除）</label>
-        <div class="eb-wf-edit-list" id="mt-wf-list">
-          ${Object.entries(wfDraft).map(([w, c]) =>
-            `<span class="eb-wf-edit-pill" data-wf-item="${esc(w)}"><s>${esc(w)}</s> ×${c}<button type="button" data-wf-rm="${esc(w)}">×</button></span>`
-          ).join('')}
-        </div>
-      </div>` : ''}
-      <div class="field">
-        <label>例句／題目語境（選填）</label>
-        <input class="input" id="mt-ctx" value="${esc(existing?.context || '')}" placeholder="方便快閃重測時提示語意" />
-      </div>
-      <div class="field">
-        <label>記憶提醒（選填）</label>
-        <input class="input" id="mt-note" value="${esc(existing?.note || '')}" placeholder="例如：n 後面要接 m！" />
-      </div>
-      <div class="btn-row" style="justify-content:flex-end;">
-        <button type="button" class="btn" id="mt-no">取消</button>
-        <button type="button" class="btn btn-primary" id="mt-ok">${isEdit ? '儲存' : '新增'}</button>
-      </div>`, () => {
-      document.querySelectorAll('[data-wf-rm]').forEach(rmBtn => {
-        rmBtn.addEventListener('click', () => {
-          delete wfDraft[rmBtn.dataset.wfRm];
-          rmBtn.closest('[data-wf-item]')?.remove();
-        });
+    const lbl = lv === 'hard' ? '退回「還不熟」重練' : lv === 'mid' ? '標記「順手保溫」' : '標記「完全反射」拉長間隔';
+    showUndoBar(`已${lbl}（共 ${g.items.length} 個錯點）`, () => {
+      prevList.forEach(({ id, snap }) => {
+        const cur = state.usages.find(x => x.id === id);
+        if (cur) restoreUsageSnapshot(cur, snap);
       });
-      document.getElementById('mt-no').addEventListener('click', bridge.closeModal);
-      document.getElementById('mt-ok').addEventListener('click', () => {
-        const c = document.getElementById('mt-c').value.trim();
-        if (!c) { bridge.showToast('請填入正確拼法'); return; }
-        const meaning = document.getElementById('mt-meaning').value.trim();
-        const pos = document.getElementById('mt-pos').value.trim();
-        const w = document.getElementById('mt-w').value.trim();
-        const ctx = document.getElementById('mt-ctx').value.trim();
-        const note = document.getElementById('mt-note').value.trim();
-        const diffSel = document.getElementById('mt-diff').value;
-        const targetKey = c.toLowerCase();
-
-        if (isEdit) {
-          const now = Date.now();
-          if (w) wfDraft[w] = (wfDraft[w] || 0) + 1;
-          if (targetKey !== existingKey && state.typos[targetKey]) {
-            const target = normalizeTypoItem(state.typos[targetKey]);
-            const mergedWf = { ...(target.wrongForms || {}) };
-            Object.entries(wfDraft).forEach(([wk, wc]) => {
-              mergedWf[wk] = (Number(mergedWf[wk]) || 0) + (Number(wc) || 0);
-            });
-            const mergedMistakes = (Number(target.totalMistakes) || 0) + (Number(existing.totalMistakes) || 0);
-            const mergedStatus = (target.status === 'danger' || existing.status === 'danger') ? 'danger' : 'cleared';
-            state.typos[targetKey] = {
-              ...target,
-              correct: target.correct || c,
-              wrongForms: mergedWf,
-              totalMistakes: mergedMistakes,
-              correctStreak: mergedStatus === 'cleared' ? Math.max(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0) : Math.min(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0),
-              status: mergedStatus,
-              severity: mergedMistakes >= 3 ? 'high' : mergedMistakes >= 2 ? 'mid' : 'low',
-              meaning: meaning || target.meaning || '',
-              pos: pos || target.pos || '',
-              context: ctx || target.context || '',
-              note: note || target.note || '',
-              updatedAt: now
-            };
-            delete state.typos[existingKey];
-            if (ui.starredTypos[existingKey]) { ui.starredTypos[targetKey] = 1; delete ui.starredTypos[existingKey]; }
-            delete ui.typoDiffMap[existingKey];
-            bridge.showToast(`已合併至既有地雷「${state.typos[targetKey].correct}」`);
-          } else {
-            state.typos[targetKey] = { ...existing, correct: c, meaning, pos, wrongForms: wfDraft, context: ctx, note, updatedAt: now };
-            if (targetKey !== existingKey) {
-              delete state.typos[existingKey];
-              if (ui.starredTypos[existingKey]) { ui.starredTypos[targetKey] = 1; delete ui.starredTypos[existingKey]; }
-              delete ui.typoDiffMap[existingKey];
-            }
-            bridge.showToast('已更新拼字地雷');
-          }
-        } else {
-          bridge.recordTypo(w || '(手動)', c, ctx, note, meaning, pos);
-          bridge.showToast('已加入拼字地雷榜');
-        }
-        setTypoDifficulty(targetKey, diffSel === 'auto' ? null : Number(diffSel));
-        bridge.commitSave();
-        bridge.closeModal();
-        renderTypoBoard();
-      });
+      bridge.commitSave();
+      quickIdx = prevIdx;
+      quickStats = prevStats;
+      quickRevealed = true;
+      renderQuickReview();
     });
   }
 
+  function bindQuickHeaderEvents(panel) {
+    panel.querySelectorAll('[data-qth]').forEach(c => {
+      c.addEventListener('click', () => {
+        ui.quickThreshold = c.dataset.qth;
+        saveUiState();
+        quickSessionOrder = [];
+        quickIdx = 0;
+        quickRevealed = false;
+        quickStats = { reviewed: 0, stuck: 0, warm: 0, mastered: 0 };
+        renderQuickReview();
+      });
+    });
+    const stBtn = panel.querySelector('#btn-eb-quick-star');
+    if (stBtn) stBtn.addEventListener('click', () => {
+      quickStarOnly = !quickStarOnly;
+      quickSessionOrder = [];
+      quickIdx = 0;
+      quickRevealed = false;
+      renderQuickReview();
+    });
+    panel.querySelectorAll('[data-qlay]').forEach(b => {
+      b.addEventListener('click', () => {
+        ui.quickLayout = b.dataset.qlay;
+        saveUiState();
+        quickIdx = 0;
+        quickRevealed = false;
+        renderQuickReview();
+      });
+    });
+  }
 
   function openUsageModal(existing = null) {
     const bridge = B();
@@ -2953,8 +2782,6 @@
     }
     let pool = dueOnly ? all.filter(u => isUsageDue(u, now)) : all.filter(u => u.srs !== 'done');
     if (!pool.length) pool = all.slice();
-
-    // Sort: high severity & hard first
     pool.sort((a, b) =>
       (SRS_RANK[a.srs] - SRS_RANK[b.srs]) ||
       ((SEV_META[a.severity]?.rank ?? 2) - (SEV_META[b.severity]?.rank ?? 2)) ||
@@ -2985,11 +2812,9 @@
       });
       return;
     }
-
     const it = flashQueue[flashIdx];
     const sev = SEV_META[it.severity] || SEV_META.mid;
     const doneIv = computeIntervalDays('done', (it.reviewCount || 0) + (it.srs === 'done' ? 0 : 1));
-
     bridge.openModal('用法錯題 · 快閃複習', `
       <div class="eb-flash-wrap">
         <div class="eb-flash-progress">
@@ -3017,15 +2842,9 @@
         </div>
         ${flashRevealed ? `
           <div class="eb-flash-grade">
-            <button type="button" class="btn btn-danger" data-fl-grade="hard">
-              <span>還不熟</span><span class="eb-sub-iv">1 天後</span>
-            </button>
-            <button type="button" class="btn btn-amber" data-fl-grade="mid">
-              <span>有點印象</span><span class="eb-sub-iv">3 天後</span>
-            </button>
-            <button type="button" class="btn btn-primary" data-fl-grade="done">
-              <span>已精通</span><span class="eb-sub-iv">${doneIv} 天後</span>
-            </button>
+            <button type="button" class="btn btn-danger" data-fl-grade="hard"><span>還不熟</span><span class="eb-sub-iv">1 天後</span></button>
+            <button type="button" class="btn btn-amber" data-fl-grade="mid"><span>有點印象</span><span class="eb-sub-iv">3 天後</span></button>
+            <button type="button" class="btn btn-primary" data-fl-grade="done"><span>已精通</span><span class="eb-sub-iv">${doneIv} 天後</span></button>
           </div>
         ` : `
           <div class="btn-row" style="justify-content:space-between;">
@@ -3042,11 +2861,10 @@
       if (skip) skip.addEventListener('click', () => { flashIdx++; flashRevealed = false; renderFlashModal(); });
       const exit = document.getElementById('eb-fl-exit');
       if (exit) exit.addEventListener('click', () => { bridge.closeModal(); renderUsageNotebook(); });
-
       document.querySelectorAll('[data-fl-grade]').forEach(btn => {
         btn.addEventListener('click', () => {
           const lv = btn.dataset.flGrade;
-          applySrsUpdate(it, lv, true);
+          applySrsUpdate(it, lv, true, false);
           flashStats.reviewed += 1;
           if (lv === 'done') flashStats.mastered += 1;
           if (lv === 'hard') flashStats.hard += 1;
@@ -3057,6 +2875,399 @@
       });
     });
   }
+
+  /* -------------------------------------------------------------------
+     Render Spelling Typo Leaderboard (Difficulty + Stars + Red Dots + CSV)
+     ------------------------------------------------------------------- */
+  function renderTypoBoard() {
+    ensureEnhancedDOM();
+    const bridge = B();
+    if (!bridge) return;
+    const state = bridge.getState();
+    ensureReadBaseline(state);
+    syncTypoChipUI();
+
+    const searchEl = document.getElementById('eb-typo-search');
+    const clearBtn = document.getElementById('btn-eb-typo-clear');
+    const kw = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    if (clearBtn) clearBtn.classList.toggle('show', kw.length > 0);
+
+    const typoLogMap = getLatestTypoLogMap(state);
+    const allTypoEntries = Object.entries(state.typos || {})
+      .map(([key, t]) => {
+        const norm = normalizeTypoItem(t);
+        const diff = resolveTypoDifficulty(key, norm.correct);
+        return { key, ...norm, _diff: diff, _unread: isTypoUnread(key, typoLogMap), _starred: isTypoStarred(key) };
+      });
+
+    // Update difficulty counts in filter chips
+    const baseForCounts = allTypoEntries.filter(t => {
+      if (typoFilter === 'danger' && t.status === 'cleared') return false;
+      if (typoFilter === 'cleared' && t.status !== 'cleared') return false;
+      return true;
+    });
+    const dc = { hard: 0, mid: 0, easy: 0 };
+    baseForCounts.forEach(t => { dc[t._diff.level] = (dc[t._diff.level] || 0) + 1; });
+    const diffRow = document.getElementById('eb-typo-diff-filter');
+    if (diffRow) {
+      diffRow.querySelectorAll('[data-tdiff]').forEach(btn => {
+        const k = btn.dataset.tdiff;
+        if (k === 'ALL') btn.textContent = `全部難度 (${baseForCounts.length})`;
+        else btn.textContent = `${TYPO_DIFF_META[k].label} (${dc[k] || 0})`;
+      });
+    }
+
+    const items = allTypoEntries.filter(t => {
+      if (typoFilter === 'danger' && t.status === 'cleared') return false;
+      if (typoFilter === 'cleared' && t.status !== 'cleared') return false;
+      if (typoDiffFilter !== 'ALL' && t._diff.level !== typoDiffFilter) return false;
+      if (typoStarOnly && !t._starred) return false;
+      if (kw) {
+        const wf = Object.keys(t.wrongForms || {}).join(' ');
+        const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
+        const hay = `${t.correct} ${wf} ${t.meaning || ''} ${meta.meaning || ''} ${t.pos || ''} ${meta.pos || ''} ${t.context || ''} ${t.note || ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    items.sort((a, b) => {
+      const da = TYPO_DIFF_META[a._diff.level]?.rank ?? 1;
+      const db = TYPO_DIFF_META[b._diff.level]?.rank ?? 1;
+      if (typoSort === 'diff_desc') return (db - da) || (b.totalMistakes - a.totalMistakes);
+      if (typoSort === 'diff_asc') return (da - db) || (b.totalMistakes - a.totalMistakes);
+      if (typoSort === 'recent') return (b.updatedAt || 0) - (a.updatedAt || 0);
+      if (typoSort === 'alpha') return String(a.correct).localeCompare(String(b.correct));
+      if (typoSort === 'streak') return (b.correctStreak - a.correctStreak) || (b.totalMistakes - a.totalMistakes);
+      return (b.totalMistakes - a.totalMistakes) || (db - da) || ((b.updatedAt || 0) - (a.updatedAt || 0));
+    });
+
+    const unreadTypoCount = allTypoEntries.filter(t => t._unread).length;
+    const tMeta = document.getElementById('eb-typo-meta');
+    if (tMeta) {
+      tMeta.innerHTML = `
+        <span>顯示 <strong>${items.length}</strong> / ${allTypoEntries.length} 字 · 困難 ${dc.hard} · 進階 ${dc.mid} · 基礎 ${dc.easy}</span>
+        <span class="eb-mini-actions">
+          ${unreadTypoCount > 0 ? '<button type="button" class="eb-link-btn eb-link-danger" id="btn-eb-mark-typo-read">標為已讀</button>' : ''}
+          ${allTypoEntries.length ? '<button type="button" class="eb-link-btn" id="btn-eb-export-typos-csv">匯出 CSV</button>' : ''}
+        </span>`;
+      const mrBtn = tMeta.querySelector('#btn-eb-mark-typo-read');
+      if (mrBtn) mrBtn.addEventListener('click', () => {
+        const prevTs = ui.lastReadTypoAt;
+        const prevMap = { ...ui.readTypoMap };
+        const maxLog = (state.aiLogs || []).reduce((m, l) => Math.max(m, Number(l?.importedAt) || 0), 0);
+        ui.lastReadTypoAt = Math.max(ui.lastReadTypoAt || 0, maxLog || Date.now());
+        saveUiState();
+        renderTypoBoard();
+        showUndoBar('已清除「拼字地雷」分頁紅點', () => {
+          ui.lastReadTypoAt = prevTs;
+          ui.readTypoMap = prevMap;
+          saveUiState();
+          renderTypoBoard();
+        });
+      });
+      const csvBtn = tMeta.querySelector('#btn-eb-export-typos-csv');
+      if (csvBtn) csvBtn.addEventListener('click', () => exportTyposCSV(items));
+    }
+
+    const listEl = document.getElementById('typo-list');
+    if (!listEl) return;
+
+    if (!items.length) {
+      listEl.innerHTML = '<div class="eb-empty"><p class="muted" style="margin:0;">目前沒有符合條件的拼字地雷紀錄。</p></div>';
+      renderSummary();
+      return;
+    }
+
+    listEl.innerHTML = items.map(t => {
+      const streak = Math.min(2, t.correctStreak || 0);
+      const isCleared = t.status === 'cleared';
+      const dm = TYPO_DIFF_META[t._diff.level] || TYPO_DIFF_META.mid;
+      const wfEntries = Object.entries(t.wrongForms || {}).sort((a, b) => b[1] - a[1]);
+      const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
+      return `
+        <div class="err-card eb-typo-card ${isCleared ? 'is-cleared' : ''} ${t._unread ? 'is-unread' : ''}">
+          <div class="eb-card-top">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
+              ${t._unread ? '<span class="eb-new-dot" title="新匯入的拼字錯題"></span>' : ''}
+              ${renderStarBtn('typo', t.key, t._starred)}
+              <span class="eb-typo-word">${esc(t.correct)}</span>
+              <button type="button" class="speaker-btn" data-speak="${esc(t.correct)}" title="朗讀" aria-label="朗讀">${speakerIcon()}</button>
+              <button type="button" class="eb-diff-badge is-${t._diff.level}" data-typo-diff="${esc(t.key)}" data-typo-word="${esc(t.correct)}" title="點擊切換難度（目前：${dm.label}${t._diff.manual ? '·手動' : '·自動'}，可循序切回自動）">${dm.label}${t._diff.manual ? '·定' : ''}</button>
+              <span class="badge ${isCleared ? 'badge-l1' : 'badge-l3'}">${isCleared ? '已解除' : `×${t.totalMistakes}`}</span>
+              <span class="eb-streak-dots" title="連對 2 次即解除地雷">
+                <i class="eb-streak-dot ${streak >= 1 ? 'filled' : ''}"></i>
+                <i class="eb-streak-dot ${streak >= 2 ? 'filled' : ''}"></i>
+                <span>${streak}/2</span>
+              </span>
+            </div>
+            <div class="eb-card-btns">
+              ${isCleared
+                ? `<button type="button" class="eb-icon-btn eb-btn-plus" data-t-toggle="${esc(t.key)}" title="放回危險區">重練</button>`
+                : `<button type="button" class="eb-icon-btn eb-btn-ok" data-t-ok="${esc(t.key)}" data-t-word="${esc(t.correct)}" title="拼對一次（連對 2/2 解除）">✓</button>
+                   <button type="button" class="eb-icon-btn eb-btn-plus" data-t-plus="${esc(t.key)}" title="錯次 +1">+1</button>
+                   <button type="button" class="eb-icon-btn eb-btn-ok" data-t-toggle="${esc(t.key)}" title="標記已解除">解除</button>`}
+              <button type="button" class="eb-icon-btn" data-t-edit="${esc(t.key)}" title="編輯拼字地雷">編</button>
+              <button type="button" class="eb-icon-btn eb-btn-del" data-del-t="${esc(t.key)}" title="刪除">刪</button>
+            </div>
+          </div>
+          ${wfEntries.length ? `
+            <div class="eb-wrong-forms">
+              ${wfEntries.map(([w, c]) => `<span class="eb-wrong-chip"><s>${esc(w)}</s><span class="eb-wf-cnt">×${c}</span></span>`).join('')}
+            </div>` : ''}
+          ${(meta.meaning || meta.pos) ? `<div class="eb-typo-meaning">${meta.pos ? `<span class="badge badge-grammar" style="padding:1px 6px; font-size:0.7rem;">${esc(meta.pos)}</span>` : ''}${meta.meaning ? `<span>${esc(meta.meaning)}</span>` : ''}</div>` : ''}
+          ${t.context ? `<div class="muted" style="margin-top:5px; font-size:0.8rem;">語境：${esc(t.context)}</div>` : ''}
+          ${t.note ? `<div class="muted" style="margin-top:3px; font-size:0.8rem;">提醒：${esc(t.note)}</div>` : ''}
+        </div>`;
+    }).join('');
+
+    listEl.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => bridge.speakText(b.dataset.speak)));
+    listEl.querySelectorAll('[data-star-kind]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.starKey;
+        const on = toggleTypoStar(key);
+        const latest = typoLogMap.get(key) || 0;
+        if (latest) markTypoRead(key, latest);
+        bridge.showToast(on ? '★ 已加入星號標註' : '已取消星號標註');
+        renderTypoBoard();
+      });
+    });
+    listEl.querySelectorAll('[data-typo-diff]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = cycleTypoDifficulty(btn.dataset.typoDiff, btn.dataset.typoWord);
+        if (res) {
+          const dm = TYPO_DIFF_META[res.level] || TYPO_DIFF_META.mid;
+          bridge.showToast(`「${btn.dataset.typoWord}」難度：${dm.label}${res.manual ? '（手動）' : '（已恢復自動）'}`);
+        }
+        renderTypoBoard();
+      });
+    });
+    listEl.querySelectorAll('[data-t-ok]').forEach(b => b.addEventListener('click', () => {
+      const latest = typoLogMap.get(b.dataset.tOk) || 0;
+      if (latest) markTypoRead(b.dataset.tOk, latest);
+      handleTypoQuickCheck(b.dataset.tOk, b.dataset.tWord, () => renderTypoBoard());
+    }));
+    listEl.querySelectorAll('[data-t-plus]').forEach(b => b.addEventListener('click', () => {
+      const t = state.typos[b.dataset.tPlus];
+      if (!t) return;
+      const prev = { totalMistakes: t.totalMistakes, correctStreak: t.correctStreak, status: t.status, updatedAt: t.updatedAt };
+      t.totalMistakes = (Number(t.totalMistakes) || 0) + 1;
+      t.correctStreak = 0;
+      t.status = 'danger';
+      t.updatedAt = Date.now();
+      bridge.commitSave();
+      renderTypoBoard();
+      showUndoBar(`「${t.correct}」錯次 +1（×${t.totalMistakes}）`, () => {
+        Object.assign(t, prev);
+        bridge.commitSave();
+        renderTypoBoard();
+      });
+    }));
+    listEl.querySelectorAll('[data-t-toggle]').forEach(b => b.addEventListener('click', () => {
+      const key = b.dataset.tToggle;
+      const t = state.typos[key];
+      if (!t) return;
+      const prev = { status: t.status, correctStreak: t.correctStreak, lastReviewedAt: t.lastReviewedAt, updatedAt: t.updatedAt };
+      let msg = '';
+      if (t.status === 'cleared') {
+        t.status = 'danger';
+        t.correctStreak = 0;
+        msg = `已將「${t.correct}」放回危險區`;
+      } else {
+        t.status = 'cleared';
+        t.correctStreak = 2;
+        t.lastReviewedAt = Date.now();
+        msg = `已解除「${t.correct}」地雷`;
+      }
+      t.updatedAt = Date.now();
+      const latest = typoLogMap.get(key) || 0;
+      if (latest) markTypoRead(key, latest);
+      bridge.commitSave();
+      renderTypoBoard();
+      showUndoBar(msg, () => {
+        Object.assign(t, prev);
+        bridge.commitSave();
+        renderTypoBoard();
+      });
+    }));
+    listEl.querySelectorAll('[data-t-edit]').forEach(b => b.addEventListener('click', () => {
+      openTypoModal(b.dataset.tEdit);
+    }));
+    listEl.querySelectorAll('[data-del-t]').forEach(b => b.addEventListener('click', () => {
+      const t = state.typos[b.dataset.delT];
+      if (!t) return;
+      bridge.openModal('確認刪除拼字地雷？', `
+        <p class="muted" style="margin:0 0 10px;">確定要刪除單字「<strong>${esc(t.correct)}</strong>」嗎？</p>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn" id="eb-dt-no">取消</button>
+          <button type="button" class="btn btn-danger" id="eb-dt-ok">刪除</button>
+        </div>`, () => {
+        document.getElementById('eb-dt-no').addEventListener('click', bridge.closeModal);
+        document.getElementById('eb-dt-ok').addEventListener('click', () => {
+          delete state.typos[b.dataset.delT];
+          bridge.commitSave();
+          bridge.closeModal();
+          renderTypoBoard();
+        });
+      });
+    }));
+
+    renderSummary();
+  }
+
+  function openTypoModal(existingKey = null) {
+    const bridge = B();
+    const state = bridge.getState();
+    const existing = existingKey ? state.typos[existingKey] : null;
+    if (existingKey && !existing) return;
+    const isEdit = !!existing;
+    const wfDraft = existing ? { ...(existing.wrongForms || {}) } : {};
+
+    bridge.openModal(isEdit ? '編輯拼字地雷' : '新增拼字地雷', `
+      <div class="field">
+        <label>正確拼法（必填）</label>
+        <input class="input" id="mt-c" style="font-family:var(--font-en);" value="${esc(existing?.correct || '')}" placeholder="例如：environment" />
+      </div>
+      <div class="eb-form-grid">
+        <div class="field">
+          <label>中文詞義（選填）</label>
+          <input class="input" id="mt-meaning" value="${esc(existing?.meaning || '')}" placeholder="例如：環境" />
+        </div>
+        <div class="field">
+          <label>詞性（選填）</label>
+          <input class="input" id="mt-pos" value="${esc(existing?.pos || '')}" placeholder="例如：n. / v. / adj." />
+        </div>
+      </div>
+      <div class="field">
+        <label>${isEdit ? '補記常誤拼（選填）' : '常誤拼寫法（選填）'}</label>
+        <input class="input" id="mt-w" style="font-family:var(--font-en);" placeholder="例如：enviroment" />
+      </div>
+      ${isEdit && Object.keys(wfDraft).length ? `
+      <div class="field">
+        <label>已記錄的錯誤拼法（點 × 移除）</label>
+        <div class="eb-wf-edit-list" id="mt-wf-list">
+          ${Object.entries(wfDraft).map(([w, c]) =>
+            `<span class="eb-wf-edit-pill" data-wf-item="${esc(w)}"><s>${esc(w)}</s> ×${c}<button type="button" data-wf-rm="${esc(w)}">×</button></span>`
+          ).join('')}
+        </div>
+      </div>` : ''}
+      <div class="field">
+        <label>例句／題目語境（選填）</label>
+        <input class="input" id="mt-ctx" value="${esc(existing?.context || '')}" placeholder="方便快閃重測時提示語意" />
+      </div>
+      <div class="field">
+        <label>拼字難度分級</label>
+        <select class="select" id="mt-diff">
+          <option value="auto"${!existingKey || !ui.typoDifficulty[existingKey] ? ' selected' : ''}>自動判定（依字長與拼寫陷阱估算）</option>
+          <option value="easy"${existingKey && ui.typoDifficulty[existingKey] === 'easy' ? ' selected' : ''}>基礎</option>
+          <option value="mid"${existingKey && ui.typoDifficulty[existingKey] === 'mid' ? ' selected' : ''}>進階</option>
+          <option value="hard"${existingKey && ui.typoDifficulty[existingKey] === 'hard' ? ' selected' : ''}>困難</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>記憶提醒（選填）</label>
+        <input class="input" id="mt-note" value="${esc(existing?.note || '')}" placeholder="例如：n 後面要接 m！" />
+      </div>
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button type="button" class="btn" id="mt-no">取消</button>
+        <button type="button" class="btn btn-primary" id="mt-ok">${isEdit ? '儲存' : '新增'}</button>
+      </div>`, () => {
+      document.querySelectorAll('[data-wf-rm]').forEach(rmBtn => {
+        rmBtn.addEventListener('click', () => {
+          const w = rmBtn.dataset.wfRm;
+          delete wfDraft[w];
+          const pill = rmBtn.closest('[data-wf-item]');
+          if (pill) pill.remove();
+        });
+      });
+      document.getElementById('mt-no').addEventListener('click', bridge.closeModal);
+      document.getElementById('mt-ok').addEventListener('click', () => {
+        const c = document.getElementById('mt-c').value.trim();
+        if (!c) { bridge.showToast('請填入正確拼法'); return; }
+        const meaning = document.getElementById('mt-meaning').value.trim();
+        const pos = document.getElementById('mt-pos').value.trim();
+        const w = document.getElementById('mt-w').value.trim();
+        const ctx = document.getElementById('mt-ctx').value.trim();
+        const note = document.getElementById('mt-note').value.trim();
+        const diffSel = document.getElementById('mt-diff')?.value || 'auto';
+        const saveDiffFor = key => {
+          if (diffSel === 'auto') delete ui.typoDifficulty[key];
+          else ui.typoDifficulty[key] = diffSel;
+          saveUiState();
+        };
+
+        if (isEdit) {
+          const newKey = c.toLowerCase();
+          const now = Date.now();
+          if (w) wfDraft[w] = (wfDraft[w] || 0) + 1;
+          if (newKey !== existingKey && state.typos[newKey]) {
+            const target = normalizeTypoItem(state.typos[newKey]);
+            const mergedWf = { ...(target.wrongForms || {}) };
+            Object.entries(wfDraft).forEach(([wk, wc]) => {
+              mergedWf[wk] = (Number(mergedWf[wk]) || 0) + (Number(wc) || 0);
+            });
+            const mergedMistakes = (Number(target.totalMistakes) || 0) + (Number(existing.totalMistakes) || 0);
+            const mergedStatus = (target.status === 'danger' || existing.status === 'danger') ? 'danger' : 'cleared';
+            const mergedLastRev = (target.lastReviewedAt && existing.lastReviewedAt)
+              ? Math.max(target.lastReviewedAt, existing.lastReviewedAt)
+              : (target.lastReviewedAt || existing.lastReviewedAt || null);
+            const mergedNextRev = mergedStatus === 'danger'
+              ? ((target.nextReviewAt && existing.nextReviewAt) ? Math.min(target.nextReviewAt, existing.nextReviewAt) : (target.nextReviewAt || existing.nextReviewAt || now))
+              : (target.nextReviewAt || existing.nextReviewAt || null);
+            state.typos[newKey] = {
+              ...target,
+              correct: target.correct || c,
+              wrongForms: mergedWf,
+              totalMistakes: mergedMistakes,
+              correctStreak: mergedStatus === 'cleared' ? Math.max(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0) : Math.min(Number(target.correctStreak) || 0, Number(existing.correctStreak) || 0),
+              status: mergedStatus,
+              severity: mergedMistakes >= 3 ? 'high' : mergedMistakes >= 2 ? 'mid' : 'low',
+              meaning: meaning || target.meaning || '',
+              pos: pos || target.pos || '',
+              context: ctx || target.context || '',
+              note: note || target.note || '',
+              lastReviewedAt: mergedLastRev,
+              nextReviewAt: mergedNextRev,
+              updatedAt: now
+            };
+            delete state.typos[existingKey];
+            bridge.showToast(`已合併至既有地雷「${state.typos[newKey].correct}」`);
+          } else {
+            const updated = {
+              ...existing,
+              correct: c,
+              meaning,
+              pos,
+              wrongForms: wfDraft,
+              context: ctx,
+              note: note,
+              updatedAt: now
+            };
+            if (newKey !== existingKey) delete state.typos[existingKey];
+            state.typos[newKey] = updated;
+            bridge.showToast('已更新拼字地雷');
+          }
+        } else {
+          bridge.recordTypo(w || '(手動)', c, ctx, note, meaning, pos);
+          bridge.showToast('已加入拼字地雷榜');
+        }
+        const finalDiffKey = c.toLowerCase();
+        saveDiffFor(finalDiffKey);
+        if (isEdit && finalDiffKey !== existingKey) delete ui.typoDifficulty[existingKey];
+        saveUiState();
+        bridge.commitSave();
+        bridge.closeModal();
+        renderTypoBoard();
+      });
+    });
+  }
+
+  /* -------------------------------------------------------------------
+     Exports (CSV with UTF-8 BOM & Markdown for GitHub/Notion)
+     ------------------------------------------------------------------- */
+  /* -------------------------------------------------------------------
+     Exports (CSV with UTF-8 BOM & Markdown for GitHub/Notion)
+     ------------------------------------------------------------------- */
   function csvCell(val) {
     const s = String(val ?? '').replace(/"/g, '""');
     return `"${s}"`;
@@ -3065,8 +3276,9 @@
   function exportUsagesCSV(list) {
     const bridge = B();
     if (!list.length) { bridge.showToast('目前沒有可匯出的資料'); return; }
-    const headers = ['類別', '單元', '嚴重度', '預估扣分', '錯誤次數', '掌握狀態', '中文原句', '作答原句', '錯誤寫法', '正確寫法', '備註', '上次複習', '下次排程'];
+    const headers = ['星號', '類別', '單元', '嚴重度', '預估扣分', '錯誤次數', '掌握狀態', '中文原句', '作答原句', '錯誤寫法', '正確寫法', '備註', '上次複習', '下次排程'];
     const rows = list.map(u => [
+      isUsageStarred(u.id) ? '★' : '',
       u.category || '其他',
       u.unit || '',
       SEV_META[u.severity]?.label || '中度',
@@ -3086,6 +3298,35 @@
     bridge.showToast(`已匯出 ${list.length} 筆 CSV`);
   }
 
+  function exportTyposCSV(list) {
+    const bridge = B();
+    if (!list.length) { bridge.showToast('目前沒有可匯出的拼字資料'); return; }
+    const headers = ['星號', '單字', '難度', '分級來源', '狀態', '錯誤次數', '連對進度', '錯誤拼法', '詞性', '中文詞義', '語境', '記憶提醒'];
+    const rows = list.map(t => {
+      const diff = t._diff || resolveTypoDifficulty(t.key, t.correct);
+      const dm = TYPO_DIFF_META[diff.level] || TYPO_DIFF_META.mid;
+      const meta = bridge.resolveTypoMeta ? bridge.resolveTypoMeta(t) : { meaning: t.meaning || '', pos: t.pos || '' };
+      const wfs = Object.entries(t.wrongForms || {}).map(([w, c]) => `${w}(×${c})`).join(' / ');
+      return [
+        isTypoStarred(t.key) ? '★' : '',
+        t.correct || '',
+        dm.label,
+        diff.manual ? '手動' : '自動',
+        t.status === 'cleared' ? '已解除' : '危險區',
+        t.totalMistakes || 0,
+        `${Math.min(2, t.correctStreak || 0)}/2`,
+        wfs,
+        meta.pos || '',
+        meta.meaning || '',
+        t.context || '',
+        t.note || ''
+      ].map(csvCell).join(',');
+    });
+    const csv = '\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\n');
+    bridge.downloadFile(csv, `gsat-typos-${bridge.todayKey()}.csv`, 'text/csv;charset=utf-8');
+    bridge.showToast(`已匯出 ${list.length} 筆拼字 CSV`);
+  }
+
   function exportUsagesMD(list) {
     const bridge = B();
     if (!list.length) { bridge.showToast('目前沒有可匯出的資料'); return; }
@@ -3096,7 +3337,8 @@
       ''
     ];
     list.forEach((u, idx) => {
-      lines.push(`### ${idx + 1}. [${u.category || '其他'}]${u.unit ? ` ${u.unit}` : ''} · ×${u.count} · ${SRS_LABEL[u.srs] || '還不熟'}`);
+      const star = isUsageStarred(u.id) ? '★ ' : '';
+      lines.push(`### ${idx + 1}. ${star}[${u.category || '其他'}]${u.unit ? ` ${u.unit}` : ''} · ×${u.count} · ${SRS_LABEL[u.srs] || '還不熟'}`);
       const ua = resolveUserAnswer(u);
       if (u.zh) lines.push(`- **原句**：${u.zh}`);
       if (ua) lines.push(`- **作答原句**：${ua}`);
@@ -3110,7 +3352,7 @@
   }
 
   /* -------------------------------------------------------------------
-     Event Wiring, AI Import Red-Dot Observer & Public API
+     Event Wiring & Public API
      ------------------------------------------------------------------- */
   function bindEvents() {
     const bridge = B();
@@ -3123,51 +3365,61 @@
       });
     });
 
-    document.getElementById('btn-open-print-cfg')?.addEventListener('click', () => bridge.openPrintConfigModal());
-    document.getElementById('btn-eb-clear-cat')?.addEventListener('click', () => {
+    const printBtn = document.getElementById('btn-open-print-cfg');
+    if (printBtn) printBtn.addEventListener('click', () => bridge.openPrintConfigModal());
+
+    const chartDet = document.getElementById('eb-chart-details');
+    if (chartDet) chartDet.addEventListener('toggle', () => {
+      ui.chartOpen = chartDet.open;
+      saveUiState();
+    });
+
+    const clearCatBtn = document.getElementById('btn-eb-clear-cat');
+    if (clearCatBtn) clearCatBtn.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
       usageCatFilter = 'ALL';
-      sessionKeepIds.clear();
-      sessionKeepSentKeys.clear();
+      clearStabilityLocks();
       renderUsageNotebook();
     });
 
-    // Mode toggle (精簡 <-> 編輯)
-    document.getElementById('btn-eb-mode-toggle')?.addEventListener('click', () => {
+    const chkMask = document.getElementById('chk-mask-answers');
+    if (chkMask) {
+      chkMask.addEventListener('click', ev => ev.stopPropagation());
+      chkMask.addEventListener('change', e => {
+        bridge.getState().settings.maskUsageAnswers = e.target.checked;
+        manualRevealAll = false;
+        bridge.commitSave();
+        renderUsageNotebook();
+      });
+    }
+    const maskLabel = chkMask ? chkMask.closest('label') : null;
+    if (maskLabel) maskLabel.addEventListener('click', ev => ev.stopPropagation());
+
+    const viewModeBtn = document.getElementById('btn-eb-view-mode');
+    if (viewModeBtn) viewModeBtn.addEventListener('click', () => {
       ui.viewMode = ui.viewMode === 'compact' ? 'edit' : 'compact';
       saveUiState();
       renderUsageNotebook();
     });
 
-    // Advanced filter drawer toggle
-    document.getElementById('btn-eb-adv-toggle')?.addEventListener('click', () => {
+    const advBtn = document.getElementById('btn-eb-adv-toggle');
+    if (advBtn) advBtn.addEventListener('click', () => {
       ui.advFilterOpen = !ui.advFilterOpen;
       saveUiState();
-      syncModeAndFilterButtons();
-    });
-
-    // Exports inside advanced drawer
-    document.getElementById('btn-eb-export-csv')?.addEventListener('click', exportUsagesCSV);
-    document.getElementById('btn-eb-export-md')?.addEventListener('click', exportUsagesMD);
-
-    const chkMask = document.getElementById('chk-mask-answers');
-    if (chkMask) chkMask.addEventListener('change', e => {
-      bridge.getState().settings.maskUsageAnswers = e.target.checked;
-      manualRevealAll = false;
-      bridge.commitSave();
-      renderUsageNotebook();
+      syncAdvBtn();
     });
 
     const searchInput = document.getElementById('usage-search');
     if (searchInput) searchInput.addEventListener('input', () => {
-      sessionKeepIds.clear();
-      sessionKeepSentKeys.clear();
+      clearStabilityLocks();
       renderUsageNotebook();
     });
-    document.getElementById('btn-eb-search-clear')?.addEventListener('click', () => {
-      if (!searchInput) return;
+
+    const searchClear = document.getElementById('btn-eb-search-clear');
+    if (searchClear && searchInput) searchClear.addEventListener('click', () => {
       searchInput.value = '';
-      sessionKeepIds.clear();
-      sessionKeepSentKeys.clear();
+      clearStabilityLocks();
       renderUsageNotebook();
       searchInput.focus();
     });
@@ -3178,153 +3430,134 @@
       el.addEventListener('change', () => {
         if (id === 'eb-sev-filter') usageSevFilter = el.value;
         if (id === 'eb-unit-filter') usageUnitFilter = el.value;
-        if (id === 'usage-sort-by' && ui) { ui.sortPref = el.value; saveUiState(); }
-        sessionKeepIds.clear();
-        sessionKeepSentKeys.clear();
+        clearStabilityLocks();
         renderUsageNotebook();
       });
     });
 
-    document.querySelectorAll('#usage-srs-filter .chip').forEach(c => {
+    document.querySelectorAll('#usage-srs-filter .chip[data-usrs]').forEach(c => {
       c.addEventListener('click', () => {
         usageSrsFilter = c.dataset.usrs;
-        sessionKeepIds.clear();
-        sessionKeepSentKeys.clear();
+        clearStabilityLocks();
         syncSrsChipUI();
         renderUsageNotebook();
       });
     });
 
-    document.getElementById('btn-add-usage')?.addEventListener('click', () => openUsageModal(null));
+    const uStarFilter = document.getElementById('btn-eb-usage-star-filter');
+    if (uStarFilter) uStarFilter.addEventListener('click', () => {
+      usageStarOnly = !usageStarOnly;
+      clearStabilityLocks();
+      syncSrsChipUI();
+      renderUsageNotebook();
+    });
+
+    const addUsageBtn = document.getElementById('btn-add-usage');
+    if (addUsageBtn) addUsageBtn.addEventListener('click', () => openUsageModal(null));
 
     // Typo board controls
-    document.querySelectorAll('#typo-filter-row .chip').forEach(c => {
+    document.querySelectorAll('#typo-filter-row .chip[data-tfilter]').forEach(c => {
       c.addEventListener('click', () => {
-        document.querySelectorAll('#typo-filter-row .chip').forEach(x => x.classList.remove('active'));
-        c.classList.add('active');
         typoFilter = c.dataset.tfilter;
+        syncTypoChipUI();
         renderTypoBoard();
       });
     });
+    document.querySelectorAll('#eb-typo-diff-filter .chip[data-tdiff]').forEach(c => {
+      c.addEventListener('click', () => {
+        typoDiffFilter = c.dataset.tdiff;
+        syncTypoChipUI();
+        renderTypoBoard();
+      });
+    });
+    const tStarFilter = document.getElementById('btn-eb-typo-star-filter');
+    if (tStarFilter) tStarFilter.addEventListener('click', () => {
+      typoStarOnly = !typoStarOnly;
+      syncTypoChipUI();
+      renderTypoBoard();
+    });
+
     const typoSearch = document.getElementById('eb-typo-search');
-    if (typoSearch) typoSearch.addEventListener('input', () => renderTypoBoard());
-    document.getElementById('btn-eb-typo-clear')?.addEventListener('click', () => {
-      if (!typoSearch) return;
+    if (typoSearch) typoSearch.addEventListener('input', renderTypoBoard);
+    const typoClear = document.getElementById('btn-eb-typo-clear');
+    if (typoClear && typoSearch) typoClear.addEventListener('click', () => {
       typoSearch.value = '';
       renderTypoBoard();
       typoSearch.focus();
     });
-    document.getElementById('eb-typo-diff-filter')?.addEventListener('change', e => {
-      typoDiffFilter = e.target.value;
+    const typoSortSel = document.getElementById('eb-typo-sort');
+    if (typoSortSel) typoSortSel.addEventListener('change', () => {
+      typoSort = typoSortSel.value;
       renderTypoBoard();
     });
-    document.getElementById('eb-typo-sort')?.addEventListener('change', e => {
-      typoSort = e.target.value;
-      renderTypoBoard();
-    });
-    document.getElementById('btn-start-typo-drill')?.addEventListener('click', () => bridge.startDrill());
-    document.getElementById('btn-add-typo')?.addEventListener('click', () => openTypoModal(null));
 
-    // Quick review controls
-    document.querySelectorAll('#eb-quick-thresholds .chip').forEach(c => {
-      c.addEventListener('click', () => {
-        ui.quickThreshold = c.dataset.qthr;
-        saveUiState();
-        quickQueueKeys = [];
-        quickIdx = 0;
-        quickRevealed = false;
-        renderQuickReview();
-      });
-    });
-    document.getElementById('btn-eb-quick-card')?.addEventListener('click', () => {
-      ui.quickDisplay = 'card';
-      saveUiState();
-      renderQuickReview();
-    });
-    document.getElementById('btn-eb-quick-list')?.addEventListener('click', () => {
-      ui.quickDisplay = 'list';
-      saveUiState();
-      renderQuickReview();
-    });
-    document.getElementById('btn-eb-quick-shuffle')?.addEventListener('click', () => {
-      for (let i = quickQueueKeys.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [quickQueueKeys[i], quickQueueKeys[j]] = [quickQueueKeys[j], quickQueueKeys[i]];
+    const drillBtn = document.getElementById('btn-start-typo-drill');
+    if (drillBtn) drillBtn.addEventListener('click', () => bridge.startDrill());
+
+    const addTypoBtn = document.getElementById('btn-add-typo');
+    if (addTypoBtn) addTypoBtn.addEventListener('click', () => openTypoModal(null));
+
+    // Refresh sidebar red dot immediately after committing AI batch import or opening menu drawer
+    document.addEventListener('click', ev => {
+      if (ev.target && ev.target.closest && ev.target.closest('#btn-commit-ai-imp')) {
+        setTimeout(() => { syncNavRedDot(bridge.getState()); }, 80);
       }
-      quickIdx = 0;
-      quickRevealed = false;
-      renderQuickReview();
-      bridge.showToast('已隨機洗牌');
+      if (ev.target && ev.target.closest && ev.target.closest('#btn-menu')) {
+        syncNavRedDot(bridge.getState());
+      }
     });
 
-    // Keyboard shortcuts when inside 快速複習 單句快刷
-    document.addEventListener('keydown', e => {
-      if (activeTab !== 'quick' || ui.quickDisplay !== 'card') return;
+    // Keyboard shortcuts for Quick Review card mode
+    document.addEventListener('keydown', ev => {
       const view = document.getElementById('view-errors');
-      if (!view || !view.classList.contains('active')) return;
-      const tag = (document.activeElement?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (document.querySelector('.modal-backdrop.open, #drill-overlay.open')) return;
+      if (!view || !view.classList.contains('active') || activeTab !== 'quick' || ui.quickLayout !== 'card') return;
+      const modal = document.getElementById('modal-backdrop');
+      if (modal && modal.classList.contains('open')) return;
+      const tag = (ev.target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (!quickRevealed) {
+      if (ev.code === 'Space') {
+        const revBtn = document.getElementById('eb-q-reveal');
+        if (revBtn && !quickRevealed) {
+          ev.preventDefault();
           quickRevealed = true;
           renderQuickReview();
         }
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        document.getElementById('btn-eb-q-next')?.click();
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        document.getElementById('btn-eb-q-prev')?.click();
-      } else if (e.key === 's' || e.key === 'S') {
-        document.getElementById('btn-eb-q-star')?.click();
-      } else if (quickRevealed && ['1', '2', '3'].includes(e.key)) {
+      } else if (quickRevealed && (ev.key === '1' || ev.key === '2' || ev.key === '3')) {
         const map = { '1': 'hard', '2': 'mid', '3': 'done' };
-        document.querySelector(`[data-qrate="${map[e.key]}"]`)?.click();
+        const btn = document.querySelector(`#panel-quick [data-qgrade="${map[ev.key]}"]`);
+        if (btn) { ev.preventDefault(); btn.click(); }
+      } else if (ev.key === 'ArrowLeft') {
+        const p = document.getElementById('eb-q-prev');
+        if (p && !p.disabled) { ev.preventDefault(); p.click(); }
+      } else if (ev.key === 'ArrowRight') {
+        const n = document.getElementById('eb-q-next');
+        if (n) { ev.preventDefault(); n.click(); }
       }
     });
-
-    // Instant sidebar red-dot refresh after AI import commit (zero index.html edit!)
-    document.addEventListener('click', e => {
-      if (e.target && e.target.closest && e.target.closest('#btn-commit-ai-imp')) {
-        setTimeout(() => syncAllUnreadDots(), 80);
-        setTimeout(() => syncAllUnreadDots(), 320);
-      }
-    });
-
-    const navErrCount = document.getElementById('nav-count-err');
-    if (navErrCount && typeof MutationObserver !== 'undefined') {
-      const obs = new MutationObserver(() => syncAllUnreadDots());
-      obs.observe(navErrCount, { childList: true, characterData: true, subtree: true });
-    }
 
     window.addEventListener('resize', () => {
-      if (activeTab === 'usage' && ui?.viewMode === 'edit') autoResizeAllNotes();
+      if (activeTab === 'usage' && ui.viewMode === 'edit') autoResizeAllNotes();
     });
   }
 
   function init() {
     if (initialized) return;
-    const bridge = B();
-    if (!bridge) return;
-    ensureUiState(bridge.getState());
     if (!ensureEnhancedDOM()) return;
+    if (!B()) return;
+    ensureSentenceGroupOption();
+    ensureReadBaseline(B().getState());
     initialized = true;
     bindEvents();
-    syncAllUnreadDots(bridge.getState());
+    syncNavRedDot(B().getState());
   }
 
   function render() {
     init();
-    const bridge = B();
-    if (!bridge) return;
-    ensureUiState(bridge.getState());
-    renderUsageNotebook();
-    renderTypoBoard();
     if (activeTab === 'quick') renderQuickReview();
-    syncAllUnreadDots(bridge.getState());
+    else if (activeTab === 'typos') renderTypoBoard();
+    else renderUsageNotebook();
+    renderSummary();
   }
 
   window.ErrorBook = {
@@ -3333,14 +3566,13 @@
     renderUsage: renderUsageNotebook,
     renderTypos: renderTypoBoard,
     renderQuick: renderQuickReview,
-    switchTab: switchErrTab,
     openUsageModal,
     openTypoModal,
     openFlashReview,
     normalizeUsageItem,
     normalizeTypoItem,
-    inferTypoDifficulty,
-    getUiState: () => ui
+    estimateTypoDifficulty,
+    resolveTypoDifficulty
   };
 
   if (document.readyState === 'loading') {
@@ -3349,3 +3581,4 @@
     init();
   }
 })();
+
