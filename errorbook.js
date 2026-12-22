@@ -2075,7 +2075,7 @@
 
   function safeCssEscape(val) {
     const s = String(val ?? '');
-    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return safeCssEscape(s);
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(s);
     return s.replace(/["\\]/g, '\\$&');
   }
 
