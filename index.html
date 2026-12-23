@@ -973,6 +973,55 @@
       background: var(--primary-soft); color: var(--primary);
       font-size: 0.78rem; font-weight: 600; display: none;
     }
+    .ai-prev-card {
+      border: 1px solid var(--border); border-radius: var(--radius-md);
+      background: var(--surface-2); padding: 10px 12px; margin-bottom: 8px;
+    }
+    .ai-prev-card.dup { opacity: 0.78; border-style: dashed; }
+    .ai-prev-head { display: flex; gap: 8px; align-items: flex-start; }
+    .ai-prev-score-wrap {
+      display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .ai-score-sel {
+      border: 1px solid var(--border-strong); border-radius: 8px;
+      background: var(--surface); color: var(--text);
+      font-size: 0.82rem; font-weight: 700; padding: 2px 6px; min-height: 28px;
+    }
+    .ai-prev-warn {
+      margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+      background: var(--amber-soft); border: 1px solid var(--amber-border);
+      font-size: 0.78rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .ai-prev-details {
+      margin-top: 7px; border-top: 1px dashed var(--border); padding-top: 6px;
+    }
+    .ai-prev-details summary {
+      cursor: pointer; font-size: 0.79rem; font-weight: 700; color: var(--primary);
+      list-style: none; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .ai-prev-details summary::-webkit-details-marker { display: none; }
+    .ai-prev-details summary::before { content: "▸"; }
+    .ai-prev-details[open] summary::before { content: "▾"; }
+    .ai-sub-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+    .ai-sub-row {
+      display: flex; gap: 7px; align-items: flex-start; padding: 6px 8px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+      font-size: 0.8rem; line-height: 1.4; cursor: pointer;
+    }
+    .ai-sub-row.noise {
+      background: transparent; border-style: dashed; opacity: 0.78;
+    }
+    .ai-sub-row.unchecked { opacity: 0.58; }
+    .ai-sub-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 2px; }
+    .ai-tag {
+      display: inline-block; padding: 1px 5px; border-radius: 5px;
+      font-size: 0.7rem; font-weight: 700; background: var(--primary-soft); color: var(--primary);
+    }
+    .ai-tag.typo { background: var(--danger-soft); color: var(--danger); }
+    .ai-tag.noise { background: var(--amber-soft); color: #8c5a00; }
+    [data-theme="dark"] .ai-tag.noise { color: #ffd166; }
+    .ai-tag.ded { background: var(--grammar-soft); color: var(--grammar); }
+    .btn-xs { min-height: 26px; padding: 2px 8px; font-size: 0.74rem; border-radius: 7px; }
 
     .toast {
       position: fixed; top: calc(58px + var(--safe-top)); left: 50%;
@@ -998,7 +1047,7 @@
       .print-right { color: #1b4332; font-weight: bold; }
     }
   </style>
-  <link rel="stylesheet" href="errorbook.css?v=20261223" />
+  <link rel="stylesheet" href="errorbook.css?v=20261223v52" />
 </head>
 <body>
   <div class="app-shell">
@@ -1336,6 +1385,7 @@
         <div class="card">
           <div class="btn-row">
             <button class="btn btn-soft" id="btn-set-print-cfg">進階 A4 考前講義匯出</button>
+            <button class="btn btn-sm" id="btn-clear-drafts">清空舊草稿</button>
             <button class="btn btn-danger btn-sm" id="btn-reset-all">清空全部資料</button>
           </div>
         </div>
@@ -1477,7 +1527,20 @@
         ['commercialize','commercialise'],['globalize','globalise'],['minimize','minimise'],
         ['maximize','maximise'],['stabilize','stabilise'],['visualise','visualize'],
         ['modernize','modernise'],['standardize','standardise'],['economize','economise'],
-        ['secondhand','second-hand']
+        ['secondhand','second-hand'],['favorite','favourite'],['labor','labour'],
+        ['humor','humour'],['rumor','rumour'],['vigor','vigour'],['harbor','harbour'],
+        ['endeavor','endeavour'],['odor','odour'],['glamor','glamour'],['fiber','fibre'],
+        ['liter','litre'],['meter','metre'],['offense','offence'],['pretense','pretence'],
+        ['aging','ageing'],['acknowledgment','acknowledgement'],['skeptic','sceptic'],
+        ['skeptical','sceptical'],['cozy','cosy'],['mold','mould'],['sulfur','sulphur'],
+        ['jewelry','jewellery'],['pajamas','pyjamas'],['mustache','moustache'],
+        ['aluminum','aluminium'],['airplane','aeroplane'],['encyclopedia','encyclopaedia'],
+        ['medieval','mediaeval'],['toward','towards'],['learned','learnt'],
+        ['burned','burnt'],['dreamed','dreamt'],['spelled','spelt'],['smelled','smelt'],
+        ['spoiled','spoilt'],['focused','focussed'],['modeling','modelling'],
+        ['labeling','labelling'],['signaling','signalling'],['counseling','counselling'],
+        ['marveling','marvelling'],['quarreling','quarrelling'],['maneuver','manoeuvre'],
+        ['curb','kerb'],['plow','plough'],['specialty','speciality'],['mom','mum']
       ];
       const SPELLING_MAP = new Map();
       EQUIV_PAIRS.forEach(([a, b]) => { SPELLING_MAP.set(a, a); SPELLING_MAP.set(b, a); });
@@ -1710,6 +1773,7 @@
       let currentFilterTag = 'ALL';
       let activeSlotIdx = 0;       // 0 or 1 for paired mode
       let currentGroupIds = [];    // [qId] or [qId1, qId2]
+      let lastLoadedGroupKey = '';
       let hintStage = 0;
       let revealFullVocab = false;
       let kbCollapsed = false;
@@ -1823,9 +1887,18 @@
       /* =================================================================
          4. Shuffle Bag & Sequence Modes (Upgrade #4)
          ================================================================= */
+      function isQuestionDone(q) {
+        if (!q) return false;
+        if ((Number(q.stats?.attempts) || 0) > 0) return true;
+        if ((state.aiQueue || []).some(b => b.id === q.id)) return true;
+        if ((state.aiLogs || []).some(l => l.id === q.id)) return true;
+        return false;
+      }
+
       function getFilteredQuestions() {
         return state.questions.filter(q => {
-          if (currentFilterTag === 'ALL') return true;
+          if (currentFilterTag === 'ALL') return !isQuestionDone(q);
+          if (currentFilterTag === 'WITH_DONE') return true;
           if (currentFilterTag === 'L1') return calcDifficulty(q) === 1;
           if (currentFilterTag === 'L2') return calcDifficulty(q) === 2;
           if (currentFilterTag === 'L3') return calcDifficulty(q) === 3;
@@ -1857,10 +1930,30 @@
       function buildShuffleQueue(forceReset = false) {
         const pool = getFilteredQuestions();
         const mode = state.settings.seqMode || 'shuffle';
-        const key = `${currentFilterTag}|${mode}|${pool.map(q => q.id).sort().join(',')}`;
+        const prefix = `${currentFilterTag}|${mode}|`;
+        const key = `${prefix}${pool.map(q => q.id).sort().join(',')}`;
 
-        if (!forceReset && state.shuffleBag.key === key && state.shuffleBag.queue.length > 0) {
+        if (!forceReset && state.shuffleBag.key === key && (state.shuffleBag.queue.length > 0 || pool.length === 0)) {
           return;
+        }
+        if (!forceReset && state.shuffleBag.key && state.shuffleBag.key.startsWith(prefix) && state.shuffleBag.queue.length > 0) {
+          const poolSet = new Set(pool.map(q => q.id));
+          const oldQ = state.shuffleBag.queue;
+          const oldSet = new Set(oldQ);
+          const hasNew = pool.some(q => !oldSet.has(q.id));
+          if (!hasNew) {
+            // Smoothly prune newly done/queued items while preserving remaining order
+            const startIdx = Math.max(0, Math.min(state.shuffleBag.index || 0, oldQ.length - 1));
+            let anchorId = '';
+            for (let k = startIdx; k < oldQ.length; k++) {
+              if (poolSet.has(oldQ[k])) { anchorId = oldQ[k]; break; }
+            }
+            const nextQ = oldQ.filter(id => poolSet.has(id));
+            const nextIdx = anchorId ? Math.max(0, nextQ.indexOf(anchorId)) : 0;
+            state.shuffleBag = { key, queue: nextQ, index: nextIdx };
+            scheduleSave(200);
+            return;
+          }
         }
         let orderedIds = [];
         if (mode === 'original') {
@@ -2461,14 +2554,18 @@
         // Filter chips
         const tags = Array.from(new Set(state.questions.flatMap(q => q.tags || [])));
         const chips = [
-          { k: 'ALL', l: '全部' }, { k: 'L1', l: 'L1' }, { k: 'L2', l: 'L2' }, { k: 'L3', l: 'L3' },
+          { k: 'ALL', l: '全部' }, { k: 'WITH_DONE', l: '含已作答' },
+          { k: 'L1', l: 'L1' }, { k: 'L2', l: 'L2' }, { k: 'L3', l: 'L3' },
           { k: 'EXAM', l: '歷屆學測' }, { k: 'WEAK', l: '待加強' },
           ...tags.map(t => ({ k: t, l: t }))
         ];
         const fRow = document.getElementById('practice-filter-row');
         fRow.innerHTML = chips.map(c => `<button class="chip ${currentFilterTag === c.k ? 'active' : ''}" data-ptag="${escHtml(c.k)}">${escHtml(c.l)}</button>`).join('');
         fRow.querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
-          currentFilterTag = ch.dataset.ptag;
+          const nextTag = ch.dataset.ptag;
+          if (currentFilterTag === nextTag) return;
+          currentFilterTag = nextTag;
+          activeSlotIdx = 0; activeEditorKey = 'slot0';
           buildShuffleQueue(true);
           resolveCurrentGroup();
           loadQuestionSlots(true);
@@ -2477,18 +2574,54 @@
 
         buildShuffleQueue(false);
         const bag = state.shuffleBag;
-        const pct = bag.queue.length ? Math.round(((bag.index + 1) / bag.queue.length) * 100) : 0;
-        document.getElementById('round-progress-label').textContent = `本輪 ${Math.min(bag.index + 1, bag.queue.length)} / ${bag.queue.length} 題`;
-        document.getElementById('round-progress-fill').style.width = `${pct}%`;
+        if (currentFilterTag === 'ALL' && state.questions.length > 0) {
+          const totalQ = state.questions.length;
+          const remQ = bag.queue.length;
+          const doneQ = Math.max(0, totalQ - remQ);
+          const pct = Math.round((doneQ / totalQ) * 100);
+          document.getElementById('round-progress-label').textContent = remQ
+            ? `剩餘 ${remQ} 題（已處理 ${doneQ}/${totalQ}）`
+            : `全部已處理（${doneQ}/${totalQ}）`;
+          document.getElementById('round-progress-fill').style.width = `${pct}%`;
+        } else {
+          const pct = bag.queue.length ? Math.round(((bag.index + 1) / bag.queue.length) * 100) : 0;
+          document.getElementById('round-progress-label').textContent = `本輪 ${Math.min(bag.index + 1, bag.queue.length)} / ${bag.queue.length} 題`;
+          document.getElementById('round-progress-fill').style.width = `${pct}%`;
+        }
 
         resolveCurrentGroup();
-        loadQuestionSlots(false);
+        const gKey = currentGroupIds.join(',');
+        const groupChanged = gKey !== lastLoadedGroupKey;
+        if (groupChanged) { activeSlotIdx = 0; activeEditorKey = 'slot0'; }
+        loadQuestionSlots(groupChanged && lastLoadedGroupKey !== '');
       }
 
       function loadQuestionSlots(resetHints = true) {
         const slotsWrap = document.getElementById('question-slots');
         const qs = currentGroupIds.map(id => state.questions.find(x => x.id === id)).filter(Boolean);
-        if (!qs.length) { slotsWrap.innerHTML = '<div class="muted">此篩選條件目前沒有題目。</div>'; return; }
+        lastLoadedGroupKey = currentGroupIds.join(',');
+        if (!qs.length) {
+          if (currentFilterTag === 'ALL' && state.questions.length > 0) {
+            slotsWrap.innerHTML = `<div class="muted" style="text-align:center; padding:18px 8px;">
+              <strong>太棒了！目前所有題目都已作答或已加入待批籃。</strong><br>
+              <span class="faint">想重練或回顧舊題，可切換至「含已作答」標籤。</span>
+              <div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-primary" id="btn-switch-with-done">切換至「含已作答」</button></div>
+            </div>`;
+            const sw = document.getElementById('btn-switch-with-done');
+            if (sw) sw.addEventListener('click', () => {
+              currentFilterTag = 'WITH_DONE';
+              buildShuffleQueue(true);
+              renderPracticeView();
+            });
+          } else {
+            slotsWrap.innerHTML = '<div class="muted">此篩選條件目前沒有題目。</div>';
+          }
+          document.getElementById('hints-container').innerHTML = '';
+          document.getElementById('grade-result-card').style.display = 'none';
+          const hb = document.getElementById('btn-hint-next');
+          if (hb) { hb.textContent = '提示 1'; hb.disabled = true; }
+          return;
+        }
 
         slotsWrap.innerHTML = qs.map((q, idx) => {
           const slotKey = `slot${idx}`;
@@ -2644,6 +2777,16 @@
             const unit = (q.tags || []).find(isUnitTag) || '';
             res.missKws.forEach(k => recordUsage({ qId: q.id, zh: q.zh, unit, category: '漏字', snippet: '', correction: k.zh ? `${k.en} (${k.zh})` : k.en, userAnswer: txt }));
             res.pitfallsHit.forEach(p => recordUsage({ qId: q.id, zh: q.zh, unit, category: '搭配詞', snippet: p.matched || p.match, correction: p.message, userAnswer: txt }));
+            // b2: auto-clear draft & editor after offline grading
+            delete state.drafts[q.id];
+            editors[sk].text = '';
+            editors[sk].caret = 0;
+            if (state.settings.useNativeKeyboard) {
+              const ta = document.getElementById(`native-editor-${sk}`);
+              if (ta) ta.value = '';
+            } else {
+              updateEditorDOM(sk);
+            }
           }
         });
         commitSave();
@@ -2702,6 +2845,10 @@
           const ex = state.aiQueue.find(b => b.id === q.id);
           if (ex) { ex.userAnswer = ans; ex.addedAt = Date.now(); }
           else state.aiQueue.push({ id: q.id, zh: q.zh, answer: q.answer, userAnswer: ans, addedAt: Date.now() });
+          // b2: auto-clear draft after adding to AI batch queue
+          delete state.drafts[q.id];
+          editors[sk].text = '';
+          editors[sk].caret = 0;
           added++;
         });
         if (!added) { showToast('請先輸入作答內容再加入待批改'); return; }
@@ -2713,14 +2860,29 @@
 
       function goNextQuestion() {
         const bag = state.shuffleBag;
-        if (!bag.queue.length) return;
-        const step = currentGroupIds.length > 1 ? 1 : 1;
-        if (bag.index + step >= bag.queue.length) {
+        if (!bag.queue.length) { renderPracticeView(); return; }
+        const curSet = new Set(currentGroupIds);
+        let nextIdx = -1;
+        for (let k = Math.max(0, bag.index) + 1; k < bag.queue.length; k++) {
+          if (!curSet.has(bag.queue[k])) { nextIdx = k; break; }
+        }
+        if (nextIdx === -1) {
+          // If ALL mode, prune newly done items first; if nothing left, renderPracticeView shows completed message
+          if (currentFilterTag === 'ALL') {
+            const rem = getFilteredQuestions().filter(q => !curSet.has(q.id));
+            if (!rem.length) {
+              buildShuffleQueue(false);
+              commitSave();
+              renderPracticeView();
+              return;
+            }
+          }
           buildShuffleQueue(true);
           showToast('本輪已刷完，已為你重新洗牌！');
         } else {
-          bag.index += step;
+          bag.index = nextIdx;
         }
+        activeSlotIdx = 0; activeEditorKey = 'slot0';
         commitSave();
         renderPracticeView();
       }
@@ -2979,21 +3141,58 @@
         const d = new Date(), p = n => String(n).padStart(2, '0');
         return `batch_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}_${Math.random().toString(36).slice(2, 5)}`;
       }
+      const GSAT_RUBRIC = {
+        standard: '臺灣大考中心（學測）英文中譯英批改標準',
+        maxScorePerItem: 4,
+        deductUnit: 0.5,
+        doNotDeduct: [
+          '純排版與空白：逗號／句號等標點後有無空格、多餘空格、換行、全半形標點差異',
+          '美英拼字與連字號等價：如 color/colour、realize/realise、analyze/analyse、traveling/travelling、second hand/second-hand',
+          '合法同義改寫：符合中文原意且文法正確的同義詞或等價句型（ref 僅供參考，勿當唯一標準答案）',
+          '非核心選擇性標點：如牛津逗號（Oxford comma）等不影響語意的標點習慣',
+          '純潤飾建議：學生原句文法與語意都正確、僅「可以寫得更道地」的建議（請只放進 polished 或 summary，嚴禁放進 usages 或 deduct: 0）'
+        ],
+        scoringRules: [
+          '每題滿分 4 分，以 0.5 分為扣分單位，最低 0 分。',
+          '原則上每一處實際錯誤（拼字錯、文法／詞性／時態／單複數／介系詞／冠詞／主謂一致／搭配詞／漏字／誤譯）扣 0.5 分；僅整子句嚴重誤譯或大段漏譯才酌扣 1～2 分並說明理由。',
+          '同一處錯誤不得重複扣分：同字拼錯僅列入 typos（扣 0.5），勿重複列進 usages；同一結構錯誤勿疊扣。',
+          'typos 每一筆皆視為實際拼字錯誤扣 0.5 分；usages 每一筆皆須為實際扣分項（deduct >= 0.5），禁止輸出 deduct: 0 的建議項。',
+          '輸出前請逐題自行驗算：score 必須等於 max(0, 4 - typos.length * 0.5 - sum(usages.deduct))。'
+        ],
+        examples: [
+          { case: 'areas,because（逗號後少空格）', verdict: '不扣分，不可列入 typos 或 usages' },
+          { case: 'color vs colour（美英拼字）', verdict: '不扣分，不可列入 typos 或 usages' },
+          { case: 'sceneey → scenery（拼字錯誤）', verdict: '扣 0.5 分，列入 typos' },
+          { case: '原句正確但可改用更高級片語', verdict: '不扣分，改放進 polished 欄' }
+        ]
+      };
+
       function buildBatchPrompt(items, batchId) {
-        return `請以學測英文「中譯英」標準（每題滿分 4 分，每錯扣 0.5 分），逐題批改以下 ${items.length} 句。
+        return `請嚴格遵守「${GSAT_RUBRIC.standard}」（每題滿分 4 分，最小扣分單位 0.5 分），逐題批改以下 ${items.length} 句。
+
+【一、絕對不扣分、嚴禁寫入 typos／usages 的項目】
+${GSAT_RUBRIC.doNotDeduct.map((r, idx) => `${idx + 1}. ${r}`).join('\n')}
+
+【二、計分與驗算硬規則】
+${GSAT_RUBRIC.scoringRules.map((r, idx) => `${idx + 1}. ${r}`).join('\n')}
+
+【三、正反判定範例】
+${GSAT_RUBRIC.examples.map(e => `- ${e.case} → ${e.verdict}`).join('\n')}
+
+【四、輸出格式要求】
 請務必**完整批改每一題、原樣帶回每題的 "id"**，並**只輸出合法的 JSON 陣列**（不加前後說明），格式如下：
 [
   {
     "id": "原樣帶回題目ID",
     "batchId": "${batchId}",
-    "userAnswer": "原樣帶回學生作答（選填，建議保留）",
+    "userAnswer": "原樣帶回學生作答（建議保留）",
     "score": 3.0,
     "maxScore": 4,
     "corrected": "貼近學生原意的修正版",
-    "polished": "更道地的進階佳句",
-    "summary": "一句話總評與扣分原因",
+    "polished": "更道地的進階佳句（純潤飾寫在這裡）",
+    "summary": "一句話總評與實際扣分原因（已驗算總分）",
     "typos": [{ "wrong": "錯誤拼法", "correct": "正確拼法", "meaning": "該單字在此句的中文詞義（勿放整句）", "pos": "詞性如 n./v./adj./phr.", "note": "拼字提醒" }],
-    "usages": [{ "category": "介系詞/時態/詞性/單複數/中式英文/冠詞/主謂一致/句型結構/漏字/搭配詞/其他", "wrong": "學生原句中的錯誤片段（漏字可留空字串）", "correct": "正確寫法", "severity": "high/mid/low", "deduct": 0.5, "note": "說明" }]
+    "usages": [{ "category": "介系詞/時態/詞性/單複數/中式英文/冠詞/主謂一致/句型結構/漏字/搭配詞/其他", "wrong": "學生原句中的錯誤片段（漏字可留空字串）", "correct": "正確寫法", "severity": "high/mid/low", "deduct": 0.5, "note": "說明（僅放 deduct >= 0.5 的實際錯誤）" }]
   }
 ]
 
@@ -3012,10 +3211,24 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
             batchId,
             exportedAt: new Date().toISOString(),
             count: items.length,
+            instruction: '請依 rubric 批改 items 中每一題，原樣帶回 id 與 batchId，並只輸出符合 outputSchema 的合法 JSON 陣列。',
+            rubric: GSAT_RUBRIC,
+            outputSchema: {
+              id: '原樣帶回題目ID',
+              batchId,
+              userAnswer: '原樣帶回學生作答',
+              score: '數值 0~4，須等於 max(0, 4 - typos.length*0.5 - sum(usages.deduct))',
+              maxScore: 4,
+              corrected: '貼近學生原意的修正版',
+              polished: '更道地的進階佳句',
+              summary: '一句話總評與扣分原因',
+              typos: [{ wrong: '錯誤拼法', correct: '正確拼法', meaning: '單字詞義', pos: '詞性', note: '拼字提醒' }],
+              usages: [{ category: '錯誤分類', wrong: '錯誤片段', correct: '正確寫法', severity: 'high/mid/low', deduct: 0.5, note: '僅放實際扣分項' }]
+            },
             items: items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer: i.userAnswer }))
           };
           downloadFile(JSON.stringify(payload, null, 2), `gsat-${batchId}.json`, 'application/json;charset=utf-8');
-          showToast(`已下載 ${items.length} 題 JSON 資料包`);
+          showToast(`已下載 ${items.length} 題 JSON 資料包（含學測批改標準）`);
         } else if (fmt === 'md') {
           downloadFile(buildBatchPrompt(items, batchId), `gsat-${batchId}-prompt.md`, 'text/markdown;charset=utf-8');
           showToast(`已下載 ${items.length} 題批改指令 (.md)`);
@@ -3063,7 +3276,10 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
             <div class="preview-item" style="background:var(--surface);">
               <div style="display:flex; justify-content:space-between; gap:6px;">
                 <strong>${escHtml(h.zh)}</strong>
-                <span class="badge ${h.score >= 3.5 ? 'badge-l1' : h.score >= 2 ? 'badge-l2' : 'badge-l3'}">${Number(h.score).toFixed(1)} / ${h.maxScore || 4}</span>
+                <div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">
+                  ${h.dismissedCount > 0 ? `<span class="ai-tag noise">已略過 ${h.dismissedCount} 雜訊</span>` : ''}
+                  <span class="badge ${h.score >= 3.5 ? 'badge-l1' : h.score >= 2 ? 'badge-l2' : 'badge-l3'}">${Number(h.score).toFixed(1)} / ${h.maxScore || 4}</span>
+                </div>
               </div>
               ${h.summary ? `<div class="muted" style="margin:3px 0;">${escHtml(h.summary)}</div>` : ''}
               ${h.corrected ? `<div style="font-family:var(--font-en); font-size:0.9rem;"><strong>修正：</strong>${escHtml(h.corrected)}</div>` : ''}
@@ -3071,6 +3287,79 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
             </div>`).join('')
           : '<div class="faint">尚無 AI 批改歷史紀錄。</div>';
         hist.querySelectorAll('[data-speak]').forEach(b => b.addEventListener('click', () => speakText(b.dataset.speak)));
+      }
+
+      function stripAllSpaces(s) {
+        return String(s || '').replace(/[\s\u00A0\u3000]+/g, '');
+      }
+      function normHalfWidthPunct(s) {
+        return String(s || '')
+          .replace(/，/g, ',').replace(/。/g, '.').replace(/！/g, '!').replace(/？/g, '?')
+          .replace(/：/g, ':').replace(/；/g, ';').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+      }
+      function stripPunctSpaceLower(s) {
+        return normHalfWidthPunct(s).toLowerCase().replace(/[\s\u00A0\u3000.,;:!?'"()\[\]{}\-–—]/g, '');
+      }
+      function isSameAfterSpellingNorm(a, b) {
+        const wa = String(a || '').trim().toLowerCase();
+        const wb = String(b || '').trim().toLowerCase();
+        if (!wa || !wb) return false;
+        const na = normalizeWordForCompare(wa);
+        const nb = normalizeWordForCompare(wb);
+        if (na === nb) return true;
+        // Handle multi-word hyphen/space variations like "second hand" vs "second-hand"
+        const ha = normalizeHyphens(wa).split(/[\s-]+/).map(normalizeWordForCompare).join('');
+        const hb = normalizeHyphens(wb).split(/[\s-]+/).map(normalizeWordForCompare).join('');
+        return ha.length > 0 && ha === hb && wa !== wb;
+      }
+      function classifyTypoNoise(t) {
+        const w = String(t?.wrong || '').trim();
+        const c = String(t?.correct || '').trim();
+        if (!w) return '';
+        if (stripAllSpaces(w) === stripAllSpaces(c)) return '純空白／排版差異';
+        if (stripAllSpaces(normHalfWidthPunct(w)) === stripAllSpaces(normHalfWidthPunct(c))) return '全半形標點／排版差異';
+        if (w.toLowerCase() !== c.toLowerCase() && isSameAfterSpellingNorm(w, c)) return '美英拼字／連字號等價';
+        if (stripPunctSpaceLower(w) && stripPunctSpaceLower(w) === stripPunctSpaceLower(c)) {
+          if (w.toLowerCase() === c.toLowerCase()) return '';
+          if (stripAllSpaces(w).toLowerCase() === stripAllSpaces(c).toLowerCase()) return state.settings.strictPunct ? '' : '僅大小寫差異';
+          return '僅標點／空白差異';
+        }
+        return '';
+      }
+      const FORMAT_NOISE_RE = /(?:(?:逗號|句號|問號|驚嘆號|冒號|分號|標點).{0,6}(?:後|前)?(?:缺|漏|少|無|沒|需|應|要|加|補|多)?.{0,4}(?:空格|空白)|多餘空白|全半形|全形標點|半形標點|換行格式|排版格式|牛津逗號|oxford\s*comma|missing\s+space|extra\s+space|space\s+after\s+(?:comma|period|colon|semicolon))/i;
+      function classifyUsageNoise(u) {
+        const rawDed = u?.deduct;
+        const hasDed = rawDed !== undefined && rawDed !== null && rawDed !== '' && !Number.isNaN(Number(rawDed));
+        const numDed = hasDed ? Math.max(0, Math.min(4, Math.round(Number(rawDed) * 2) / 2)) : 0.5;
+        if (hasDed && numDed === 0) return '無扣分建議 (deduct: 0)';
+        const w = String(u?.wrong || '').trim();
+        const c = String(u?.correct || '').trim();
+        if (w && c) {
+          if (stripAllSpaces(w) === stripAllSpaces(c)) return w === c ? '前後寫法相同（疑為無效項）' : '純空白／排版差異';
+          if (stripAllSpaces(normHalfWidthPunct(w)) === stripAllSpaces(normHalfWidthPunct(c))) return '全半形標點／排版差異';
+          if (w.split(/\s+/).length === 1 && c.split(/\s+/).length === 1 && w.toLowerCase() !== c.toLowerCase() && isSameAfterSpellingNorm(w, c)) {
+            return '美英拼字／連字號等價';
+          }
+        }
+        const meta = `${u?.category || ''} ${u?.note || ''}`;
+        if (FORMAT_NOISE_RE.test(meta)) return '疑為排版／非核心標點提醒';
+        return '';
+      }
+      function calcPreviewSuggestedScore(it) {
+        const typoDed = it.typos.reduce((s, t) => s + (t.checked ? (Number.isFinite(t.deduct) ? t.deduct : 0.5) : 0), 0);
+        const usageDed = it.usages.reduce((s, u) => s + (u.checked ? u.safeDed : 0), 0);
+        const raw = it.maxScore - typoDed - usageDed;
+        return Math.max(0, Math.min(it.maxScore, Math.round(raw * 2) / 2));
+      }
+      function buildScoreOptionsHtml(maxScore, currentScore) {
+        const vals = [];
+        for (let v = 0; v <= maxScore + 0.001; v += 0.5) vals.push(Number(v.toFixed(1)));
+        const cur = Number(currentScore);
+        if (!vals.some(v => Math.abs(v - cur) < 0.001)) {
+          vals.push(Number(cur.toFixed(2)));
+          vals.sort((a, b) => a - b);
+        }
+        return vals.map(v => `<option value="${v}" ${Math.abs(v - cur) < 0.001 ? 'selected' : ''}>${v % 0.5 === 0 ? v.toFixed(1) : v}</option>`).join('');
       }
 
       function previewAIImport() {
@@ -3085,16 +3374,34 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           const ua = it.userAnswer || pending?.userAnswer || state.drafts[it.id] || '';
           const fp = `${it.batchId || ''}|${it.id}|${stableHash(ua.trim().toLowerCase())}`;
           const isDup = !!state.aiFingerprints[fp];
+          const maxScore = Number(it.maxScore) || 4;
+          const aiScore = Math.max(0, Math.min(maxScore, Number(it.score)));
+          const typos = (Array.isArray(it.typos) ? it.typos.filter(t => t && t.correct) : []).map(t => {
+            const noiseReason = classifyTypoNoise(t);
+            const rawD = t.deduct;
+            const dVal = (rawD !== undefined && rawD !== null && rawD !== '' && !Number.isNaN(Number(rawD)))
+              ? Math.max(0, Math.min(4, Math.round(Number(rawD) * 2) / 2))
+              : 0.5;
+            return { ...t, deduct: dVal, noiseReason, checked: !noiseReason };
+          });
+          const usages = (Array.isArray(it.usages) ? it.usages.filter(u => u && (u.correct || u.note)) : []).map(u => {
+            const noiseReason = classifyUsageNoise(u);
+            const rawD = u.deduct;
+            const safeDed = (rawD !== undefined && rawD !== null && rawD !== '' && !Number.isNaN(Number(rawD)))
+              ? Math.max(0, Math.min(4, Math.round(Number(rawD) * 2) / 2))
+              : 0.5;
+            return { ...u, safeDed, noiseReason, checked: !noiseReason };
+          });
+          const hasNoise = typos.some(t => t.noiseReason) || usages.some(u => u.noiseReason);
           return {
             id: String(it.id), zh: q?.zh || pending?.zh || it.id,
             unit: (q?.tags || []).find(isUnitTag) || '',
             batchId: it.batchId || '', fp, isDup, selected: !isDup,
-            score: Math.max(0, Math.min(Number(it.maxScore) || 4, Number(it.score))),
-            maxScore: Number(it.maxScore) || 4, userAnswer: ua,
+            aiScore, score: aiScore, maxScore, userAnswer: ua,
             corrected: String(it.corrected || '').trim(), polished: String(it.polished || '').trim(),
             summary: String(it.summary || '').trim(),
-            typos: Array.isArray(it.typos) ? it.typos.filter(t => t && t.correct) : [],
-            usages: Array.isArray(it.usages) ? it.usages.filter(u => u && (u.correct || u.note)) : []
+            typos, usages,
+            expanded: hasNoise
           };
         });
         if (!aiPreviewItems.length) { box.innerHTML = '<div class="issue-item warn">未找到合法的批改項目。</div>'; return; }
@@ -3117,34 +3424,183 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
             }).join('、')}${missingIds.length > 4 ? ` 等 ${missingIds.length} 題` : ''}</span>
           </div>` : '';
 
-        const avg = (aiPreviewItems.reduce((s, x) => s + x.score, 0) / aiPreviewItems.length).toFixed(2);
+        function updatePreviewSummary() {
+          const sumEl = document.getElementById('ai-prev-summary-bar');
+          if (!sumEl) return;
+          const active = aiPreviewItems.filter(x => x.selected);
+          const avg = active.length ? (active.reduce((s, x) => s + x.score, 0) / active.length).toFixed(2) : '0.00';
+          const noiseTotal = aiPreviewItems.reduce((s, x) => s + x.typos.filter(t => t.noiseReason).length + x.usages.filter(u => u.noiseReason).length, 0);
+          const mismatchTotal = aiPreviewItems.filter(x => Math.abs(x.score - calcPreviewSuggestedScore(x)) > 0.001).length;
+          sumEl.innerHTML = `預覽 <strong>${aiPreviewItems.length}</strong> 題（已選 <strong>${active.length}</strong> 題，平均 <strong>${avg}</strong> 分）｜重複 <strong>${aiPreviewItems.filter(x => x.isDup).length}</strong>｜攔截疑似雜訊 <strong>${noiseTotal}</strong> 筆${mismatchTotal ? `｜<span style="color:#8c5a00;">分數待核對 <strong>${mismatchTotal}</strong> 題</span>` : ''}`;
+        }
+
+        function refreshCardMeta(idx) {
+          const it = aiPreviewItems[idx];
+          const cT = it.typos.filter(t => t.checked).length;
+          const cU = it.usages.filter(u => u.checked).length;
+          const dT = it.typos.length - cT;
+          const dU = it.usages.length - cU;
+          const sug = calcPreviewSuggestedScore(it);
+          const metaEl = box.querySelector(`[data-aip-meta="${idx}"]`);
+          if (metaEl) {
+            metaEl.textContent = `${it.isDup ? '【可能重複】 ' : ''}拼字 ${cT}/${it.typos.length} · 用法 ${cU}/${it.usages.length}${dT + dU > 0 ? ` · 已略過 ${dT + dU} 筆` : ''}${it.userAnswer ? ' · 已附原句' : ''}`;
+          }
+          const selEl = box.querySelector(`[data-aip-score="${idx}"]`);
+          if (selEl && Math.abs(Number(selEl.value) - it.score) > 0.001) {
+            selEl.innerHTML = buildScoreOptionsHtml(it.maxScore, it.score);
+          }
+          const warnEl = box.querySelector(`[data-aip-warn="${idx}"]`);
+          if (warnEl) {
+            if (Math.abs(it.score - sug) > 0.001) {
+              warnEl.style.display = 'flex';
+              warnEl.innerHTML = `<span>AI 原分 <strong>${it.aiScore.toFixed(1)}</strong>｜依已勾選細項驗算建議 <strong>${sug.toFixed(1)}</strong> 分</span><button type="button" class="btn btn-xs btn-amber" data-aip-apply="${idx}">套用驗算分 ${sug.toFixed(1)}</button>`;
+              const applyBtn = warnEl.querySelector(`[data-aip-apply="${idx}"]`);
+              if (applyBtn) applyBtn.addEventListener('click', () => {
+                it.score = sug;
+                const sc = box.querySelector(`[data-aip-score="${idx}"]`);
+                if (sc) sc.innerHTML = buildScoreOptionsHtml(it.maxScore, it.score);
+                refreshCardMeta(idx);
+                updatePreviewSummary();
+              });
+            } else {
+              warnEl.style.display = 'none';
+              warnEl.innerHTML = '';
+            }
+          }
+        }
+
         box.innerHTML = `
-          <div class="hint-box answer-box" style="margin-bottom:8px;">
-            預覽 <strong>${aiPreviewItems.length}</strong> 題（平均 <strong>${avg}</strong> 分）｜重複偵測 <strong>${aiPreviewItems.filter(x => x.isDup).length}</strong> 筆
-          </div>
+          <div class="hint-box answer-box" id="ai-prev-summary-bar" style="margin-bottom:8px;"></div>
           ${missingHtml}
-          ${aiPreviewItems.map((it, i) => `
-            <label class="preview-item ${it.isDup ? 'dup' : ''}" style="display:flex; gap:8px; cursor:pointer;">
-              <input type="checkbox" data-aip="${i}" ${it.selected ? 'checked' : ''} style="margin-top:4px;" />
-              <div style="flex:1; min-width:0;">
-                <div style="display:flex; justify-content:space-between; gap:6px;"><strong>${escHtml(it.zh)}</strong><span class="badge badge-l2">${it.score.toFixed(1)}</span></div>
-                <div class="faint">${it.isDup ? '【可能重複】' : ''} 拼字錯 ${it.typos.length} · 用法錯 ${it.usages.length}${it.userAnswer ? ' · 已附作答原句' : ''}</div>
+          ${aiPreviewItems.map((it, i) => {
+            const totalItems = it.typos.length + it.usages.length;
+            const noiseCount = it.typos.filter(t => t.noiseReason).length + it.usages.filter(u => u.noiseReason).length;
+            return `
+            <div class="ai-prev-card ${it.isDup ? 'dup' : ''}" data-aip-card="${i}">
+              <div class="ai-prev-head">
+                <input type="checkbox" data-aip="${i}" ${it.selected ? 'checked' : ''} style="margin-top:4px;" aria-label="匯入此題" />
+                <div style="flex:1; min-width:0;">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+                    <strong style="flex:1; min-width:140px;">${escHtml(it.zh)}</strong>
+                    <div class="ai-prev-score-wrap">
+                      <select class="ai-score-sel" data-aip-score="${i}" aria-label="調整此題分數">${buildScoreOptionsHtml(it.maxScore, it.score)}</select>
+                      <span class="faint">/ ${it.maxScore}</span>
+                    </div>
+                  </div>
+                  <div class="faint" data-aip-meta="${i}"></div>
+                  ${it.summary ? `<div class="muted" style="font-size:0.78rem; margin-top:2px;">${escHtml(it.summary)}</div>` : ''}
+                </div>
               </div>
-            </label>`).join('')}
+              <div class="ai-prev-warn" data-aip-warn="${i}" style="display:none;"></div>
+              ${totalItems > 0 ? `
+                <details class="ai-prev-details" data-aip-det="${i}" ${it.expanded ? 'open' : ''}>
+                  <summary>檢視／剔除細項（${totalItems} 筆${noiseCount ? `，已自動取消 ${noiseCount} 筆疑似雜訊` : ''}）</summary>
+                  <div class="ai-sub-list">
+                    ${it.typos.map((t, ti) => `
+                      <label class="ai-sub-row ${t.noiseReason ? 'noise' : ''} ${t.checked ? '' : 'unchecked'}" data-sub-wrap="t-${i}-${ti}">
+                        <input type="checkbox" data-aip-t="${i}:${ti}" ${t.checked ? 'checked' : ''} style="margin-top:2px;" />
+                        <div style="flex:1; min-width:0;">
+                          <div class="ai-sub-meta">
+                            <span class="ai-tag typo">拼字</span>
+                            <span class="ai-tag ded">-${Number(t.deduct).toFixed(1)}</span>
+                            ${t.noiseReason ? `<span class="ai-tag noise">⚠ ${escHtml(t.noiseReason)}</span>` : ''}
+                          </div>
+                          <div><code>${escHtml(t.wrong || '(空)')}</code> → <code>${escHtml(t.correct)}</code>${t.meaning ? ` <span class="faint">(${escHtml(t.meaning)})</span>` : ''}</div>
+                          ${t.note ? `<div class="faint">${escHtml(t.note)}</div>` : ''}
+                        </div>
+                      </label>`).join('')}
+                    ${it.usages.map((u, ui) => `
+                      <label class="ai-sub-row ${u.noiseReason ? 'noise' : ''} ${u.checked ? '' : 'unchecked'}" data-sub-wrap="u-${i}-${ui}">
+                        <input type="checkbox" data-aip-u="${i}:${ui}" ${u.checked ? 'checked' : ''} style="margin-top:2px;" />
+                        <div style="flex:1; min-width:0;">
+                          <div class="ai-sub-meta">
+                            <span class="ai-tag">${escHtml(u.category || '其他')}</span>
+                            <span class="ai-tag ded">-${Number(u.safeDed).toFixed(1)}</span>
+                            ${u.noiseReason ? `<span class="ai-tag noise">⚠ ${escHtml(u.noiseReason)}</span>` : ''}
+                          </div>
+                          <div>${u.wrong ? `<code>${escHtml(u.wrong)}</code> → ` : ''}<strong>${escHtml(u.correct || u.note)}</strong></div>
+                          ${u.note && u.correct ? `<div class="faint">${escHtml(u.note)}</div>` : ''}
+                        </div>
+                      </label>`).join('')}
+                  </div>
+                </details>` : ''}
+            </div>`;
+          }).join('')}
           <button class="btn btn-primary" id="btn-commit-ai-imp" style="width:100%;">確認寫入錯題本與紀錄</button>`;
-        box.querySelectorAll('[data-aip]').forEach(cb => cb.addEventListener('change', () => { aiPreviewItems[Number(cb.dataset.aip)].selected = cb.checked; }));
+
+        aiPreviewItems.forEach((_, i) => refreshCardMeta(i));
+        updatePreviewSummary();
+
+        box.querySelectorAll('[data-aip]').forEach(cb => cb.addEventListener('change', () => {
+          aiPreviewItems[Number(cb.dataset.aip)].selected = cb.checked;
+          updatePreviewSummary();
+        }));
+        box.querySelectorAll('[data-aip-score]').forEach(sel => sel.addEventListener('change', () => {
+          const idx = Number(sel.dataset.aipScore);
+          aiPreviewItems[idx].score = Number(sel.value);
+          refreshCardMeta(idx);
+          updatePreviewSummary();
+        }));
+        box.querySelectorAll('[data-aip-det]').forEach(det => det.addEventListener('toggle', () => {
+          aiPreviewItems[Number(det.dataset.aipDet)].expanded = det.open;
+        }));
+        box.querySelectorAll('[data-aip-t]').forEach(cb => cb.addEventListener('change', () => {
+          const [i, ti] = cb.dataset.aipT.split(':').map(Number);
+          aiPreviewItems[i].typos[ti].checked = cb.checked;
+          const wrap = box.querySelector(`[data-sub-wrap="t-${i}-${ti}"]`);
+          if (wrap) wrap.classList.toggle('unchecked', !cb.checked);
+          refreshCardMeta(i);
+          updatePreviewSummary();
+        }));
+        box.querySelectorAll('[data-aip-u]').forEach(cb => cb.addEventListener('change', () => {
+          const [i, ui] = cb.dataset.aipU.split(':').map(Number);
+          aiPreviewItems[i].usages[ui].checked = cb.checked;
+          const wrap = box.querySelector(`[data-sub-wrap="u-${i}-${ui}"]`);
+          if (wrap) wrap.classList.toggle('unchecked', !cb.checked);
+          refreshCardMeta(i);
+          updatePreviewSummary();
+        }));
+
         document.getElementById('btn-commit-ai-imp').addEventListener('click', () => {
-          const sel = aiPreviewItems.filter(x => x.selected); if (!sel.length) return;
-          const ids = new Set(); let tc = 0, uc = 0;
+          const sel = aiPreviewItems.filter(x => x.selected); if (!sel.length) { showToast('請至少勾選 1 題'); return; }
+          const ids = new Set(); let tc = 0, uc = 0, dc = 0;
           sel.forEach(it => {
-            state.aiLogs.unshift({ uid: uid('ai'), ...it, importedAt: Date.now() });
+            const keptTypos = it.typos.filter(t => t.checked).map(({ checked, noiseReason, deduct, ...rest }) => rest);
+            const keptUsages = it.usages.filter(u => u.checked).map(({ checked, noiseReason, safeDed, ...rest }) => ({ ...rest, deduct: safeDed }));
+            const dismissedItems = [
+              ...it.typos.filter(t => !t.checked).map(t => ({ kind: 'typo', wrong: t.wrong || '', correct: t.correct || '', reason: t.noiseReason || '手動略過' })),
+              ...it.usages.filter(u => !u.checked).map(u => ({ kind: 'usage', wrong: u.wrong || '', correct: u.correct || u.note || '', reason: u.noiseReason || '手動略過' }))
+            ];
+            dc += dismissedItems.length;
+
+            // Only store kept typos/usages inside aiLogs so errorbook.js does not trigger unread badges for dismissed noise
+            state.aiLogs.unshift({
+              uid: uid('ai'),
+              id: it.id,
+              zh: it.zh,
+              unit: it.unit,
+              batchId: it.batchId,
+              fp: it.fp,
+              score: it.score,
+              aiScore: it.aiScore,
+              maxScore: it.maxScore,
+              userAnswer: it.userAnswer,
+              corrected: it.corrected,
+              polished: it.polished,
+              summary: it.summary,
+              typos: keptTypos,
+              usages: keptUsages,
+              dismissedCount: dismissedItems.length,
+              dismissedItems,
+              importedAt: Date.now()
+            });
             state.aiFingerprints[it.fp] = Date.now();
-            it.typos.forEach(t => {
+            keptTypos.forEach(t => {
               const kw = state.questions.find(q => q.id === it.id)?.keywords?.find(k => normalizeWordForCompare(k.en) === normalizeWordForCompare(t.correct));
               recordTypo(t.wrong, t.correct, it.zh, t.note, t.meaning || kw?.zh || '', t.pos || kw?.pos || '');
               tc++;
             });
-            it.usages.forEach(u => {
+            keptUsages.forEach(u => {
               recordUsage({
                 qId: it.id, zh: it.zh, unit: it.unit, category: u.category || '其他',
                 snippet: u.wrong || '', correction: u.correct || u.note, note: u.note,
@@ -3158,10 +3614,13 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
               const prevN = Number(q.stats.attempts) || 0;
               const prevAvg = Number(q.stats.avgScore) || 0;
               const newN = prevN + 1;
+              // b1: record confirmed/adjusted preview score into stats
               q.stats.avgScore = Number(((prevAvg * prevN + it.score) / newN).toFixed(2));
               q.stats.attempts = newN;
               q.stats.bestScore = Math.max(Number(q.stats.bestScore) || 0, it.score);
             }
+            // b2: auto-clear draft after committing AI grading
+            delete state.drafts[it.id];
             ids.add(it.id);
           });
           state.aiQueue = state.aiQueue.filter(b => !ids.has(b.id));
@@ -3176,7 +3635,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           box.innerHTML = '';
           const sum = document.getElementById('ai-import-summary');
           sum.style.display = 'block';
-          sum.innerHTML = `<strong style="color:var(--success);">✓ 已成功寫入 ${sel.length} 題 AI 批改！</strong>（拼字 +${tc}、用法 +${uc}）`;
+          sum.innerHTML = `<strong style="color:var(--success);">✓ 已成功寫入 ${sel.length} 題 AI 批改！</strong>（拼字 +${tc}、用法 +${uc}${dc ? `、略過雜訊 ${dc}` : ''}）`;
           renderBatchView(); showToast(`成功寫入 ${sel.length} 題批改`);
         });
       }
@@ -3208,8 +3667,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
             </div>
           </div>`).join('') : '<div class="faint">目前沒有符合條件的題目。</div>';
         el.querySelectorAll('[data-bq-go]').forEach(b => b.addEventListener('click', () => {
-          state.shuffleBag.queue = [b.dataset.bqGo, ...state.shuffleBag.queue.filter(x => x !== b.dataset.bqGo)];
-          state.shuffleBag.index = 0; switchView('practice');
+          jumpToQuestion(b.dataset.bqGo);
         }));
         el.querySelectorAll('[data-bq-ed]').forEach(b => b.addEventListener('click', () => { const q = state.questions.find(x => x.id === b.dataset.bqEd); if (q) openQuestionModal(q); }));
         el.querySelectorAll('[data-bq-del]').forEach(b => b.addEventListener('click', () => { state.questions = state.questions.filter(x => x.id !== b.dataset.bqDel); commitSave(); renderBankView(); }));
@@ -3518,6 +3976,26 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           state.questions = state.questions.map(enrichQuestion).filter(Boolean);
           buildShuffleQueue(true); commitSave(); renderSettingsView(); showToast('已補齊舊題庫的分類與難度！');
         });
+        document.getElementById('btn-clear-drafts').addEventListener('click', () => {
+          const n = Object.keys(state.drafts || {}).filter(k => String(state.drafts[k] || '').trim().length > 0).length;
+          if (!n) { state.drafts = {}; commitSave(); showToast('目前沒有舊草稿'); return; }
+          openModal('確認清空舊草稿？', `
+            <p class="muted">將清除手機／瀏覽器中暫存的 <strong>${n}</strong> 筆未送出草稿，不會影響題庫、錯題本與批改紀錄。</p>
+            <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="cd-no">取消</button><button class="btn btn-primary" id="cd-ok">清空草稿</button></div>
+          `, () => {
+            document.getElementById('cd-no').addEventListener('click', closeModal);
+            document.getElementById('cd-ok').addEventListener('click', () => {
+              state.drafts = {};
+              editors.slot0.text = ''; editors.slot0.caret = 0;
+              editors.slot1.text = ''; editors.slot1.caret = 0;
+              commitSave();
+              closeModal();
+              renderSettingsView();
+              if (state.questions.length) loadQuestionSlots(false);
+              showToast(`已清空 ${n} 筆舊草稿`);
+            });
+          });
+        });
         document.getElementById('btn-reset-all').addEventListener('click', () => openModal('確認清空全部資料？', `
           <p class="muted">所有題庫、錯題、紀錄與設定都會永久刪除。</p>
           <div class="btn-row" style="justify-content:flex-end;"><button class="btn" id="ra-no">取消</button><button class="btn btn-danger" id="ra-ok">永久清空</button></div>
@@ -3590,7 +4068,7 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
           return false;
         }
         if (!getFilteredQuestions().some(x => x.id === q.id)) {
-          currentFilterTag = 'ALL';
+          currentFilterTag = 'WITH_DONE';
         }
         buildShuffleQueue(false);
         const bag = state.shuffleBag;
@@ -3651,6 +4129,6 @@ ${JSON.stringify(items.map(i => ({ id: i.id, zh: i.zh, ref: i.answer, userAnswer
       renderPracticeView();
     })();
   </script>
-  <script src="errorbook.js?v=20261223"></script>
+  <script src="errorbook.js?v=20261223v52"></script>
 </body>
 </html>
